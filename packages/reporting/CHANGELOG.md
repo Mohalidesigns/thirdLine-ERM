@@ -2,6 +2,15 @@
 
 All notable changes to `thirdline/reporting`.
 
+## [Unreleased]
+
+### Changed
+
+- `pdf()` stamps "Page X of Y" at the foot of every page after the first. The
+  position assumes a 16mm side margin and an empty right-hand end to the footer
+  band; a consumer whose layout prints its own page numbers must drop them.
+  Replaces CSS `counter(pages)`, which dompdf prints as 0.
+
 ## [0.1.0] - 2026-09-06
 
 Initial extraction, migration Phase 7.1c. `DocumentRenderer` moved with

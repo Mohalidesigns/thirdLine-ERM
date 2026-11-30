@@ -212,6 +212,23 @@ class ReportGenerationFlowTest extends TestCase
 
     /* ------------------------------------------------------------------ */
 
+    #[Test]
+    public function the_custom_report_page_opens_once_a_custom_report_exists(): void
+    {
+        // It returned a 500 from the first report onwards: the rows were
+        // rebuilt without the id the page links with.
+        $report = $this->report(['scope' => 'custom_report', 'name' => 'Q4 slice']);
+
+        $this->actingAs($this->actor)
+            ->get(route('risk.reports.custom'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Reports/Custom')
+                ->has('savedTemplates', 1)
+                ->where('savedTemplates.0.id', $report->id)
+                ->where('savedTemplates.0.name', 'Q4 slice'));
+    }
+
     private function report(array $attributes = []): GeneratedReport
     {
         return GeneratedReport::create(array_merge([

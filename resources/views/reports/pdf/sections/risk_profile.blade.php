@@ -26,12 +26,12 @@
         @endif
     </div>
 @else
-    <table class="data" style="text-align: center;">
+    <table class="data fixed keep" style="text-align: center;">
         <thead>
             <tr>
-                <th style="width: 30mm;">Likelihood \ Impact</th>
+                <th style="width: 25%;">Likelihood \ Impact</th>
                 @foreach ($impactLabels as $value => $label)
-                    <th style="text-align: center;">{{ $value }}<br><span style="font-weight: normal; font-size: 6.5pt;">{{ $label }}</span></th>
+                    <th style="width: 15%; text-align: center;">{{ $value }}<br><span style="font-weight: normal; font-size: 6.5pt;">{{ $label }}</span></th>
                 @endforeach
             </tr>
         </thead>

@@ -4,16 +4,16 @@
         not exist in the system.
     </div>
 @else
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th style="width: 32mm;">Category</th>
-                <th style="width: 20mm;">Appetite</th>
-                <th>Statement</th>
-                <th style="width: 24mm;">Tolerance metric</th>
-                <th style="width: 18mm;" class="num">Target</th>
-                <th style="width: 18mm;" class="num">Current</th>
-                <th style="width: 18mm;">Position</th>
+                <th style="width: 13%;">Category</th>
+                <th style="width: 11%;">Appetite</th>
+                <th style="width: 27%;">Statement</th>
+                <th style="width: 15%;">Tolerance metric</th>
+                <th style="width: 12%;" class="num">Target</th>
+                <th style="width: 10%;" class="num">Current</th>
+                <th style="width: 12%;">Position</th>
             </tr>
         </thead>
         <tbody>
@@ -33,11 +33,10 @@
                     <td>{{ ucfirst((string) $appetite->appetite_level) }}</td>
                     <td>{{ \Illuminate\Support\Str::limit((string) $appetite->appetite_statement, 160) }}</td>
                     <td>{{ $appetite->tolerance_metric ?? '—' }}</td>
-                    <td class="num">
-                        {{ $limit !== null ? number_format((float) $limit, 2) : '—' }}
-                        {{ $appetite->unit_of_measure }}
+                    <td class="num wrap">
+                        {{ $limit !== null ? \App\Support\MeasuredValue::format($limit, $appetite->unit_of_measure) : '—' }}
                     </td>
-                    <td class="num">{{ $current !== null ? number_format((float) $current, 2) : '—' }}</td>
+                    <td class="num wrap">{{ $current !== null ? \App\Support\MeasuredValue::format($current, $appetite->unit_of_measure) : '—' }}</td>
                     <td>
                         @if ($state === null)
                             <span class="muted">Not measured</span>

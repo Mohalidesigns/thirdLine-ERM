@@ -3,14 +3,14 @@
 @else
     @if ($data['overdue']->isNotEmpty())
         <h2 style="color: #a02222;">Overdue filings</h2>
-        <table class="data">
+        <table class="data fixed">
             <thead>
                 <tr>
-                    <th style="width: 22mm;">Regulator</th>
-                    <th>Return</th>
-                    <th style="width: 24mm;">Frequency</th>
-                    <th style="width: 24mm;">Due</th>
-                    <th style="width: 30mm;">Responsible</th>
+                    <th style="width: 14%;">Regulator</th>
+                    <th style="width: 42%;">Return</th>
+                    <th style="width: 14%;">Frequency</th>
+                    <th style="width: 14%;">Due</th>
+                    <th style="width: 16%;">Responsible</th>
                 </tr>
             </thead>
             <tbody>
@@ -19,7 +19,7 @@
                         <td>{{ $deadline->regulator }}</td>
                         <td>{{ $deadline->title }}</td>
                         <td>{{ ucfirst((string) $deadline->frequency) }}</td>
-                        <td>{{ $deadline->deadline_date?->format('d M Y') }}</td>
+                        <td class="nowrap">{{ $deadline->deadline_date?->format('d M Y') }}</td>
                         <td>{{ $deadline->responsible?->name ?? 'Unassigned' }}</td>
                     </tr>
                 @endforeach
@@ -31,14 +31,14 @@
     @if ($data['upcoming']->isEmpty())
         <p>Nothing falls due in the next 90 days.</p>
     @else
-        <table class="data">
+        <table class="data fixed">
             <thead>
                 <tr>
-                    <th style="width: 22mm;">Regulator</th>
-                    <th>Return</th>
-                    <th style="width: 24mm;">Frequency</th>
-                    <th style="width: 24mm;">Due</th>
-                    <th style="width: 30mm;">Responsible</th>
+                    <th style="width: 14%;">Regulator</th>
+                    <th style="width: 42%;">Return</th>
+                    <th style="width: 14%;">Frequency</th>
+                    <th style="width: 14%;">Due</th>
+                    <th style="width: 16%;">Responsible</th>
                 </tr>
             </thead>
             <tbody>
@@ -47,7 +47,7 @@
                         <td>{{ $deadline->regulator }}</td>
                         <td>{{ $deadline->title }}</td>
                         <td>{{ ucfirst((string) $deadline->frequency) }}</td>
-                        <td>{{ $deadline->deadline_date?->format('d M Y') }}</td>
+                        <td class="nowrap">{{ $deadline->deadline_date?->format('d M Y') }}</td>
                         <td>{{ $deadline->responsible?->name ?? 'Unassigned' }}</td>
                     </tr>
                 @endforeach

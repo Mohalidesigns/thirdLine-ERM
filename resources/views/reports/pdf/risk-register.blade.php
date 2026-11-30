@@ -26,18 +26,18 @@
         @if ($risks->isEmpty())
             <div class="empty">No risks match the selected filters.</div>
         @else
-            <table class="data">
+            <table class="data fixed">
                 <thead>
                     <tr>
-                        <th style="width: 18mm;">Code</th>
-                        <th>Risk</th>
-                        <th style="width: 24mm;">Category</th>
-                        <th style="width: 24mm;">Business unit</th>
-                        <th style="width: 24mm;">Owner</th>
-                        <th style="width: 14mm;" class="num">Inh.</th>
-                        <th style="width: 14mm;" class="num">Res.</th>
-                        <th style="width: 18mm;">Rating</th>
-                        <th style="width: 18mm;">Status</th>
+                        <th style="width: 10%;">Code</th>
+                        <th style="width: 26%;">Risk</th>
+                        <th style="width: 13%;">Category</th>
+                        <th style="width: 13%;">Business unit</th>
+                        <th style="width: 13%;">Owner</th>
+                        <th style="width: 5%;" class="num">Inh.</th>
+                        <th style="width: 5%;" class="num">Res.</th>
+                        <th style="width: 8%;">Rating</th>
+                        <th style="width: 7%;">Status</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -57,7 +57,7 @@
                                     <span class="muted">—</span>
                                 @endif
                             </td>
-                            <td>{{ ucfirst((string) $risk->status) }}</td>
+                            <td>{{ ucfirst(str_replace('_', ' ', (string) $risk->status)) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

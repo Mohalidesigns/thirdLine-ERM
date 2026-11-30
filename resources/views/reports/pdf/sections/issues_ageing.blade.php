@@ -5,12 +5,12 @@
         Age is measured from the date the issue was raised to the position date on the cover.
     </p>
 
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th>Age band</th>
-                <th style="width: 24mm;" class="num">Open issues</th>
-                <th style="width: 24mm;" class="num">Share</th>
+                <th style="width: 60%;">Age band</th>
+                <th style="width: 20%;" class="num">Open issues</th>
+                <th style="width: 20%;" class="num">Share</th>
             </tr>
         </thead>
         <tbody>
@@ -36,15 +36,15 @@
     </p>
 
     <h2>Oldest open issues</h2>
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th style="width: 24mm;">Reference</th>
-                <th>Issue</th>
-                <th style="width: 26mm;">Owner</th>
-                <th style="width: 20mm;">Priority</th>
-                <th style="width: 22mm;">Raised</th>
-                <th style="width: 22mm;">Due</th>
+                <th style="width: 14%;">Reference</th>
+                <th style="width: 34%;">Issue</th>
+                <th style="width: 15%;">Owner</th>
+                <th style="width: 12%;">Priority</th>
+                <th style="width: 12.5%;">Raised</th>
+                <th style="width: 12.5%;">Due</th>
             </tr>
         </thead>
         <tbody>
@@ -53,9 +53,9 @@
                     <td>{{ $issue->issue_reference }}</td>
                     <td>{{ \Illuminate\Support\Str::limit($issue->title, 70) }}</td>
                     <td>{{ $issue->owner?->name ?? 'Unassigned' }}</td>
-                    <td>{{ ucfirst((string) $issue->priority) }}</td>
-                    <td>{{ $issue->created_at?->format('d M Y') ?? '—' }}</td>
-                    <td>
+                    <td>{{ ucfirst(strtolower((string) $issue->priority)) }}</td>
+                    <td class="nowrap">{{ $issue->created_at?->format('d M Y') ?? '—' }}</td>
+                    <td class="nowrap">
                         {{ $issue->remediation_due_date
                             ? \Carbon\Carbon::parse($issue->remediation_due_date)->format('d M Y')
                             : '—' }}

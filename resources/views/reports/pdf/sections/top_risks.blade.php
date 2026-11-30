@@ -14,16 +14,16 @@
         The {{ min($data['limit'], $data['risks']->count()) }} highest-scoring active risks by residual score.
     </p>
 
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th style="width: 18mm;">Code</th>
-                <th>Risk</th>
-                <th style="width: 26mm;">Category</th>
-                <th style="width: 26mm;">Owner</th>
-                <th style="width: 16mm;" class="num">Inherent</th>
-                <th style="width: 16mm;" class="num">Residual</th>
-                <th style="width: 18mm;">Rating</th>
+                <th style="width: 14%;">Code</th>
+                <th style="width: 25%;">Risk</th>
+                <th style="width: 14%;">Category</th>
+                <th style="width: 14%;">Owner</th>
+                <th style="width: 10.5%;" class="num">Inherent</th>
+                <th style="width: 10.5%;" class="num">Residual</th>
+                <th style="width: 12%;">Rating</th>
             </tr>
         </thead>
         <tbody>

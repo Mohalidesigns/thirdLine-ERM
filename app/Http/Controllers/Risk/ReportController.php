@@ -281,13 +281,7 @@ class ReportController extends Controller
             ->where('scope', 'custom_report')
             ->orderByDesc('created_at')
             ->limit(10)
-            ->get()
-            ->map(fn ($r) => (object) [
-                'name' => $r->name,
-                'description' => ($r->period ? $r->period.' · ' : '').$r->file_name,
-                'download_url' => $r->download_url,
-                'created_at' => $r->created_at,
-            ]);
+            ->get();
 
         $reportData = null;
 
@@ -321,7 +315,7 @@ class ReportController extends Controller
         return Inertia::render('Reports/Custom', [
             'categories' => $categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
             'businessUnits' => collect($businessUnits)->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
-            'savedTemplates' => collect($savedTemplates)->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values(),
+            'savedTemplates' => $savedTemplates->map(fn (GeneratedReport $t) => ['id' => $t->id, 'name' => $t->name])->values(),
             // The lists the form offers come from the class that validates
             // them; the Blade template held its own copies as literals.
             'sections' => GenerateCustomReportRequest::SECTIONS,

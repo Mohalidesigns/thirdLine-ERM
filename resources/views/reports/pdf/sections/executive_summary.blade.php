@@ -9,15 +9,18 @@
             <div class="label">Active risks</div>
             <div class="value">{{ number_format($data['total_risks']) }}</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi">
             <div class="label">Critical residual</div>
             <div class="value">{{ number_format($data['critical_risks']) }}</div>
             <div class="note">{{ number_format($data['high_risks']) }} rated High</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi">
             <div class="label">Open issues</div>
             <div class="value">{{ number_format($data['open_issues']) }}</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi">
             <div class="label">Indicators in breach</div>
             <div class="value">{{ number_format($data['red_kris']) }}</div>
@@ -49,8 +52,7 @@
         @if ($data['car_minimum'] !== null)
             against a regulatory minimum of {{ number_format($data['car_minimum'], 2) }}%, placing the institution
             <strong>{{ $data['car_actual'] >= $data['car_minimum'] ? 'above' : 'below' }}</strong> the required floor
-        @endif
-        @if ($data['icaap_period']) (ICAAP period {{ $data['icaap_period'] }}) @endif.
+        @endif{{ $data['icaap_period'] ? ' (ICAAP period '.$data['icaap_period'].')' : '' }}.
     </p>
 @else
     <div class="note">

@@ -4,6 +4,9 @@ namespace ThirdLine\Reporting;
 
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
+use Dompdf\Canvas;
+use Dompdf\Dompdf;
+use Dompdf\FontMetrics;
 use InvalidArgumentException;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -156,7 +159,48 @@ class DocumentRenderer
                 'chroot' => public_path(),
             ]);
 
+        // Lays the document out; output() on its own would do this too late
+        // for the page total to be known.
+        $pdf->render();
+        $this->stampPageNumbers($pdf->getDomPDF());
+
         return $pdf->output();
+    }
+
+    /**
+     * "Page X of Y" at the foot of every page after the cover.
+     *
+     * Written onto the finished canvas because dompdf has no counter(pages) —
+     * the total is not known until the last page has been laid out. Done with
+     * a callback from here, so isPhpEnabled stays off: no template gets to run
+     * code in order to print a number.
+     *
+     * The position matches the 16mm side margin and footer band of the report
+     * layout, which leaves the right of its footer empty for this.
+     */
+    private function stampPageNumbers(Dompdf $dompdf): void
+    {
+        $dompdf->getCanvas()->page_script(
+            function (int $page, int $pages, Canvas $canvas, FontMetrics $metrics): void {
+                if ($page === 1) {
+                    return;
+                }
+
+                $font = $metrics->getFont('DejaVu Sans');
+                $size = 7.5;
+                $mm = 72 / 25.4;
+                $text = sprintf('Page %d of %d', $page, $pages);
+
+                $canvas->text(
+                    $canvas->get_width() - 16 * $mm - $metrics->getTextWidth($text, $font, $size),
+                    $canvas->get_height() - 13.8 * $mm,
+                    $text,
+                    $font,
+                    $size,
+                    [0x5B / 255, 0x67 / 255, 0x73 / 255],
+                );
+            }
+        );
     }
 
     /**

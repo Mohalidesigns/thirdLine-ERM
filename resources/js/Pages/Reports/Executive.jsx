@@ -73,7 +73,9 @@ export default function Executive({
                     </>
                 }
             >
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+                {/* Two rows of three: six abreast left each figure ~60px beside its
+                    icon, and a naira amount broke across three lines. */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
                     <KpiCard title="Total Active Risks" value={number(totalRisks)} icon="shield" color="primary" />
                     <KpiCard title="Critical Risks" value={number(criticalRisks)} icon="error" color="danger" />
                     <KpiCard title="Financial Exposure" value={naira(financialExposure)} icon="payments" color="warning" />

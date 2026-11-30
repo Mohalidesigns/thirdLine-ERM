@@ -22,15 +22,21 @@
                     <div class="label">Active risks</div>
                     <div class="value">{{ number_format($summary['total_risks']) }}</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi" style="border-left-color: #c53030;">
                     <div class="label">Critical residual</div>
                     <div class="value">{{ number_format($summary['critical']) }}</div>
                     <div class="note">{{ number_format($summary['high']) }} High</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Gross loss YTD</div>
-                    <div class="value" style="font-size: 12pt;">{{ $naira($summary['ytd_loss_kobo']) }}</div>
+                    <div class="value">{{ \App\Support\NairaFigure::headline($summary['ytd_loss_kobo']) }}</div>
+                    @if (\App\Support\NairaFigure::isAbbreviated($summary['ytd_loss_kobo']))
+                        <div class="note">{{ \App\Support\NairaFigure::exact($summary['ytd_loss_kobo']) }}</div>
+                    @endif
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi" style="border-left-color: #d69e2e;">
                     <div class="label">Open issues</div>
                     <div class="value">{{ number_format($summary['open_issues']) }}</div>
@@ -48,30 +54,29 @@
         <h2>Treatment</h2>
         <p>
             {{ number_format($summary['treatments_completed']) }} of
-            {{ number_format($summary['treatments_total']) }} treatment plans are complete
-            @if ($summary['treatments_total'] > 0)
-                ({{ number_format($summary['treatments_completed'] / $summary['treatments_total'] * 100, 1) }}%)
-            @endif.
+            {{ number_format($summary['treatments_total']) }} treatment plans are complete{{ $summary['treatments_total'] > 0
+                ? ' ('.number_format($summary['treatments_completed'] / $summary['treatments_total'] * 100, 1).'%)'
+                : '' }}.
             <strong>{{ number_format($summary['treatments_overdue']) }}</strong> have passed their target date without
             being closed.
         </p>
     </div>
 
-    <div class="section-block section-break">
+    <div class="section-block section-flow">
         <a name="section-profile"></a>
         <h1 class="section">2. Profile by category</h1>
 
         @if ($byCategory->isEmpty())
             <div class="empty">No active risks are recorded.</div>
         @else
-            <table class="data">
+            <table class="data fixed">
                 <thead>
                     <tr>
-                        <th>Category</th>
-                        <th style="width: 20mm;" class="num">Risks</th>
-                        <th style="width: 20mm;" class="num">Critical</th>
-                        <th style="width: 20mm;" class="num">High</th>
-                        <th style="width: 30mm;" class="num">Mean residual score</th>
+                        <th style="width: 40%;">Category</th>
+                        <th style="width: 13%;" class="num">Risks</th>
+                        <th style="width: 13%;" class="num">Critical</th>
+                        <th style="width: 13%;" class="num">High</th>
+                        <th style="width: 21%;" class="num">Mean residual score</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -94,23 +99,23 @@
         @endif
     </div>
 
-    <div class="section-block section-break">
+    <div class="section-block section-flow">
         <a name="section-top-risks"></a>
         <h1 class="section">3. Top risks</h1>
 
         @if ($topRisks->isEmpty())
             <div class="empty">No active risks are recorded.</div>
         @else
-            <table class="data">
+            <table class="data fixed">
                 <thead>
                     <tr>
-                        <th style="width: 18mm;">Code</th>
-                        <th>Risk</th>
-                        <th style="width: 26mm;">Category</th>
-                        <th style="width: 26mm;">Owner</th>
-                        <th style="width: 16mm;" class="num">Inherent</th>
-                        <th style="width: 16mm;" class="num">Residual</th>
-                        <th style="width: 18mm;">Rating</th>
+                        <th style="width: 14%;">Code</th>
+                        <th style="width: 25%;">Risk</th>
+                        <th style="width: 14%;">Category</th>
+                        <th style="width: 14%;">Owner</th>
+                        <th style="width: 10.5%;" class="num">Inherent</th>
+                        <th style="width: 10.5%;" class="num">Residual</th>
+                        <th style="width: 12%;">Rating</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -136,7 +141,7 @@
         @endif
     </div>
 
-    <div class="section-block section-break">
+    <div class="section-block section-flow">
         <a name="section-indicators"></a>
         <h1 class="section">4. Indicators and controls</h1>
 

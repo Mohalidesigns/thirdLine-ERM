@@ -13,17 +13,29 @@
             <div class="label">Events</div>
             <div class="value">{{ number_format($data['count']) }}</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi">
             <div class="label">Gross loss</div>
-            <div class="value" style="font-size: 12pt;">{{ $naira($data['gross_kobo']) }}</div>
+            <div class="value">{{ \App\Support\NairaFigure::headline($data['gross_kobo']) }}</div>
+            @if (\App\Support\NairaFigure::isAbbreviated($data['gross_kobo']))
+                <div class="note">{{ \App\Support\NairaFigure::exact($data['gross_kobo']) }}</div>
+            @endif
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi">
             <div class="label">Recovered</div>
-            <div class="value" style="font-size: 12pt;">{{ $naira($data['recovered_kobo']) }}</div>
+            <div class="value">{{ \App\Support\NairaFigure::headline($data['recovered_kobo']) }}</div>
+            @if (\App\Support\NairaFigure::isAbbreviated($data['recovered_kobo']))
+                <div class="note">{{ \App\Support\NairaFigure::exact($data['recovered_kobo']) }}</div>
+            @endif
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi">
             <div class="label">Net loss</div>
-            <div class="value" style="font-size: 12pt;">{{ $naira($netKobo) }}</div>
+            <div class="value">{{ \App\Support\NairaFigure::headline($netKobo) }}</div>
+            @if (\App\Support\NairaFigure::isAbbreviated($netKobo))
+                <div class="note">{{ \App\Support\NairaFigure::exact($netKobo) }}</div>
+            @endif
         </td>
     </tr>
 </table>
@@ -32,14 +44,14 @@
     <div class="empty">No loss events are recorded for this period.</div>
 @else
     <h2>By Basel Level 1 category</h2>
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th>Category</th>
-                <th style="width: 18mm;" class="num">Events</th>
-                <th style="width: 30mm;" class="num">Gross loss</th>
-                <th style="width: 30mm;" class="num">Recovered</th>
-                <th style="width: 30mm;" class="num">Net</th>
+                <th style="width: 27%;">Category</th>
+                <th style="width: 10%;" class="num">Events</th>
+                <th style="width: 21%;" class="num">Gross loss</th>
+                <th style="width: 21%;" class="num">Recovered</th>
+                <th style="width: 21%;" class="num">Net</th>
             </tr>
         </thead>
         <tbody>
@@ -56,14 +68,14 @@
     </table>
 
     <h2>Largest events</h2>
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th style="width: 22mm;">Reference</th>
-                <th>Event</th>
-                <th style="width: 22mm;">Date of loss</th>
-                <th style="width: 28mm;" class="num">Gross loss</th>
-                <th style="width: 20mm;">Status</th>
+                <th style="width: 15%;">Reference</th>
+                <th style="width: 35%;">Event</th>
+                <th style="width: 13%;">Date of loss</th>
+                <th style="width: 22%;" class="num">Gross loss</th>
+                <th style="width: 15%;">Status</th>
             </tr>
         </thead>
         <tbody>
@@ -71,9 +83,9 @@
                 <tr>
                     <td>{{ $event->event_reference }}</td>
                     <td>{{ \Illuminate\Support\Str::limit($event->title, 70) }}</td>
-                    <td>{{ $event->date_of_loss ? \Carbon\Carbon::parse($event->date_of_loss)->format('d M Y') : '—' }}</td>
+                    <td class="nowrap">{{ $event->date_of_loss ? \Carbon\Carbon::parse($event->date_of_loss)->format('d M Y') : '—' }}</td>
                     <td class="num">{{ $naira($event->gross_loss_amount_kobo) }}</td>
-                    <td>{{ ucwords(strtolower(str_replace('_', ' ', (string) $event->current_status))) }}</td>
+                    <td>{{ preg_replace('/\bRca\b/', 'RCA', ucwords(strtolower(str_replace('_', ' ', (string) $event->current_status)))) }}</td>
                 </tr>
             @endforeach
         </tbody>

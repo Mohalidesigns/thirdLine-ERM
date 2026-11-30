@@ -4,11 +4,19 @@
     Structure: cover page → contents → body, with a running header and a footer
     carrying "Page X of Y" on every page after the cover.
 
-    Page numbering uses CSS counters (`counter(page)` / `counter(pages)`) inside
-    a fixed-position footer. dompdf supports these natively, which avoids
-    turning on isPhpEnabled — running PHP inside the PDF renderer to print a
-    page number is not a trade worth making in an application that renders
-    tenant data.
+    "Page X of Y" is stamped by DocumentRenderer::stampPageNumbers() once the
+    document has been paginated, into the gap the footer leaves at its right.
+    dompdf has no `counter(pages)`: it printed "Page 3 of 0" on every document.
+
+    NO FLOATS, ANYWHERE. dompdf leaks a float out of its container — including
+    out of a position:fixed header or footer — into the body's flow. The header
+    and footer used to be floats: every body line was pushed right of the
+    header's, and any row tall enough to meet the footer's was shunted to the
+    next page, so a 15-row table became 15 pages. Use a table to put two things
+    on one line. ReportPdfLayoutTest fails if a float comes back.
+
+    A contents list of up to $inlineContents entries sits at the top of the
+    first body page; a longer one gets a page to itself.
 
     Fonts: DejaVu Sans throughout. It is the only bundled dompdf font that
     carries ₦ (U+20A6); the default Helvetica renders it as a hollow box, which
@@ -21,7 +29,14 @@
     <title>{{ $title ?? 'Report' }}</title>
     <style>
         @page {
-            margin: 28mm 16mm 22mm 16mm;
+            margin: 26mm 16mm 22mm 16mm;
+        }
+
+        /* The cover is full bleed and supplies its own padding. With no page
+           margin, the running header and footer (positioned in that margin)
+           fall outside the sheet, so they start on page 2. */
+        @page :first {
+            margin: 0;
         }
 
         body {
@@ -36,51 +51,39 @@
 
         #page-header {
             position: fixed;
-            top: -18mm;
+            top: -19mm;
             left: 0;
             right: 0;
-            height: 12mm;
+            height: 11mm;
             border-bottom: 0.6pt solid #d9dee5;
-            font-size: 7.5pt;
-            color: #5b6773;
         }
-
-        #page-header .left { float: left; }
-        #page-header .right { float: right; text-align: right; }
 
         #page-footer {
             position: fixed;
             bottom: -14mm;
             left: 0;
             right: 0;
-            height: 10mm;
+            height: 8mm;
             border-top: 0.6pt solid #d9dee5;
-            padding-top: 2mm;
-            font-size: 7.5pt;
-            color: #5b6773;
         }
 
-        #page-footer .left { float: left; }
-        #page-footer .right { float: right; text-align: right; }
-
-        /* dompdf resolves these against the generated page count. */
-        .page-number:after { content: counter(page); }
-        .page-count:after { content: counter(pages); }
+        table.running { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        table.running td { padding: 1.5mm 0 0 0; font-size: 7.5pt; color: #5b6773; vertical-align: top; white-space: nowrap; overflow: hidden; }
+        table.running td.right { text-align: right; }
+        /* Two lines' room: a right-aligned cell that may not wrap is cut at its
+           START, and the start is the code that identifies the document. */
+        #page-header table.running td { height: 8mm; padding: 1mm 0; line-height: 1.25; vertical-align: bottom; white-space: normal; }
 
         /* ---------- Cover ---------- */
 
-        .cover {
-            page-break-after: always;
-            /* Pull the cover up into the header margin so it reads as a title
-               page rather than a first content page. */
-            margin-top: -10mm;
-        }
+        .cover { page-break-after: always; }
+
+        .cover-inner { padding: 22mm 22mm 0 22mm; }
 
         .cover-rule {
-            height: 4mm;
+            height: 9mm;
             background: {{ $branding['primary_colour'] }};
             border-bottom: 1.5mm solid {{ $branding['accent_colour'] }};
-            margin-bottom: 16mm;
         }
 
         .cover-logo { max-height: 22mm; margin-bottom: 10mm; }
@@ -92,7 +95,7 @@
             margin-bottom: 1mm;
         }
 
-        .cover-org-meta { font-size: 8.5pt; color: #5b6773; margin-bottom: 26mm; }
+        .cover-org-meta { font-size: 8.5pt; color: #5b6773; margin-bottom: 34mm; }
 
         .cover-title {
             font-size: 30pt;
@@ -124,9 +127,22 @@
             color: #5b6773;
         }
 
+        @if (($orientation ?? 'portrait') === 'landscape')
+            /* A landscape sheet is 87mm shorter; the portrait spacing pushed
+               the confidentiality notice onto a second page. */
+            .cover-inner { padding-top: 12mm; }
+            .cover-logo { max-height: 16mm; margin-bottom: 5mm; }
+            .cover-org-meta { margin-bottom: 14mm; }
+            .cover-title { font-size: 26pt; }
+            .cover-subtitle { margin-bottom: 10mm; }
+            .cover-stamp { padding-top: 3mm; }
+            .cover-confidential { margin-top: 8mm; }
+        @endif
+
         /* ---------- Contents ---------- */
 
-        .contents { page-break-after: always; }
+        .contents { margin-bottom: 8mm; }
+        .contents-page { page-break-after: always; }
 
         .contents ol { margin: 0; padding-left: 6mm; }
         .contents li { padding: 1.6mm 0; border-bottom: 0.4pt dotted #d9dee5; }
@@ -142,12 +158,27 @@
             margin: 0 0 5mm 0;
         }
 
+        /* A heading never sits alone at the foot of a page. */
+        h1.section, h2 { page-break-after: avoid; }
+
+        /* An empty inline anchor produces no frame in dompdf, so it registered
+           no destination and every contents link went nowhere. */
+        a[name] { display: block; }
+
         h2 { font-size: 11pt; color: {{ $branding['primary_colour'] }}; margin: 7mm 0 2.5mm 0; }
 
         p { margin: 0 0 3mm 0; }
 
         .section-block { page-break-inside: auto; }
+        .section-block + .section-block { margin-top: 7mm; }
+        .section-block + .section-break { margin-top: 0; }
         .section-break { page-break-before: always; }
+
+        /* Follows on from the previous section instead of taking a new page. */
+        .section-block + .section-flow { margin-top: 9mm; }
+
+        /* Short blocks that read as one thing and must not be cut in half. */
+        .keep { page-break-inside: avoid; }
 
         table.data {
             width: 100%;
@@ -156,38 +187,56 @@
             margin-bottom: 5mm;
         }
 
+        /* Columns take the widths their header cells give them (percentages
+           summing to 100). Auto layout squeezed the one column without a width
+           and ran wide tables off the page. */
+        table.fixed { table-layout: fixed; }
+        table.fixed td, table.fixed th { overflow-wrap: break-word; }
+
         table.data thead th {
             background: {{ $branding['primary_colour'] }};
             color: #ffffff;
             text-align: left;
-            padding: 2mm;
+            padding: 2mm 1.5mm;
             font-weight: bold;
         }
 
         table.data tbody td {
-            padding: 1.8mm 2mm;
+            padding: 1.8mm 1.5mm;
             border-bottom: 0.4pt solid #e4e8ec;
             vertical-align: top;
         }
 
         table.data tbody tr:nth-child(even) td { background: #f8f9fb; }
 
-        table.data .num { text-align: right; }
+        table.data th.num, table.data td.num { text-align: right; }
+        table.data td.num, table.data .nowrap { white-space: nowrap; }
+        table.data th.num + th, table.data td.num + td { padding-left: 3mm; }
+        table.data td.wrap { white-space: normal; }
+        table.data th { vertical-align: bottom; }
 
         /* Repeat the header row when a table spans pages. */
         thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
+        /* Never strand a header at the foot of a page: dompdf then treats the
+           header as already split off and repeats it on no later page. */
+        thead tr { page-break-after: avoid; }
 
-        .kpi-grid { width: 100%; border-collapse: separate; border-spacing: 3mm 0; margin-bottom: 6mm; }
+        /* Gutters are white cell borders, not border-spacing: spacing also
+           insets the outer edges, so the tiles never lined up with the tables
+           and headings beneath them. */
+        .kpi-grid { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin-bottom: 6mm; }
         .kpi {
             background: #f4f6f8;
             border-left: 1mm solid {{ $branding['primary_colour'] }};
             padding: 3mm;
-            width: 25%;
+            width: 23.7%;
+            vertical-align: top;
         }
+        .kpi-gap { width: 1.7%; padding: 0; }
         .kpi .label { font-size: 7.5pt; color: #5b6773; text-transform: uppercase; letter-spacing: 0.3pt; }
         .kpi .value { font-size: 16pt; font-weight: bold; color: {{ $branding['primary_colour'] }}; }
-        .kpi .note { font-size: 7pt; color: #8b95a1; }
+        .kpi .note { font-size: 7pt; color: #8b95a1; background: transparent; border: 0; padding: 0; margin: 0; }
 
         .badge {
             display: inline-block;
@@ -195,6 +244,7 @@
             border-radius: 2mm;
             font-size: 7pt;
             font-weight: bold;
+            white-space: nowrap;
         }
         .badge-critical { background: #fbe4e4; color: #a02222; }
         .badge-high     { background: #fdecdc; color: #9c4c10; }
@@ -223,21 +273,25 @@
 <body>
 
 <div id="page-header">
-    <div class="left">{{ $branding['organization_name'] }}</div>
-    <div class="right">{{ $title }}@if (! empty($periodLabel)) — {{ $periodLabel }} @endif</div>
+    <table class="running"><tr>
+        <td style="width: 45%;">{{ \Illuminate\Support\Str::limit($branding['organization_name'], 90) }}</td>
+        <td class="right">{{ \Illuminate\Support\Str::limit($title.(empty($periodLabel) ? '' : ' — '.$periodLabel), 100) }}</td>
+    </tr></table>
 </div>
 
 <div id="page-footer">
-    <div class="left">
-        Generated {{ $generatedAt->format('d M Y H:i') }}
-        @if (! empty($generatedBy)) by {{ $generatedBy }} @endif
-    </div>
-    <div class="right">Page <span class="page-number"></span> of <span class="page-count"></span></div>
+    <table class="running"><tr>
+        <td style="width: 75%;">Generated {{ $generatedAt->format('d M Y H:i') }}@if (! empty($generatedBy)) by {{ $generatedBy }}@endif</td>
+        {{-- "Page X of Y" is stamped here by the renderer. --}}
+        <td class="right"></td>
+    </tr></table>
 </div>
 
 {{-- ---------------------------------------------------------------- Cover --}}
 <div class="cover">
     <div class="cover-rule"></div>
+
+    <div class="cover-inner">
 
     @if ($branding['logo'])
         <img src="{{ $branding['logo'] }}" class="cover-logo" alt="">
@@ -316,20 +370,22 @@
         information and is intended only for its named recipients. Figures are drawn from the risk register as at the
         position date above and will move as the register is updated.
     </div>
+    </div>
 </div>
 
 {{-- ------------------------------------------------------------- Contents --}}
-@if (! empty($sections))
-    <div class="contents">
+@php
+    $inlineContents = 6;
+    $contentsCount = count($sections ?? []);
+@endphp
+@if ($contentsCount > 1)
+    <div class="contents {{ $contentsCount > $inlineContents ? 'contents-page' : '' }}">
         <h1 class="section">Contents</h1>
         <ol>
             @foreach ($sections as $section)
                 <li><a href="#{{ $section['anchor'] }}">{{ $section['title'] }}</a></li>
             @endforeach
         </ol>
-        <p class="muted" style="margin-top: 8mm; font-size: 8pt;">
-            Entries are internal links — selecting one jumps to that section.
-        </p>
     </div>
 @endif
 

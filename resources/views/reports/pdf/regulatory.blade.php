@@ -16,15 +16,18 @@
                     <div class="label">Obligations on file</div>
                     <div class="value">{{ number_format($summary['deadlines_total']) }}</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi" style="border-left-color: #c53030;">
                     <div class="label">Overdue</div>
                     <div class="value">{{ number_format($summary['deadlines_overdue']) }}</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Directives</div>
                     <div class="value">{{ number_format($summary['circulars_total']) }}</div>
                     <div class="note">{{ number_format($summary['circulars_non_compliant']) }} not yet compliant</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Loss events YTD</div>
                     <div class="value">{{ number_format($summary['losses_ytd']) }}</div>
@@ -38,15 +41,15 @@
                 No regulatory filing obligations are recorded. This is an empty register, not a nil return.
             </div>
         @else
-            <table class="data">
+            <table class="data fixed">
                 <thead>
                     <tr>
-                        <th style="width: 20mm;">Regulator</th>
-                        <th>Return</th>
-                        <th style="width: 22mm;">Frequency</th>
-                        <th style="width: 22mm;">Deadline</th>
-                        <th style="width: 22mm;">Status</th>
-                        <th style="width: 28mm;">Responsible</th>
+                        <th style="width: 11%;">Regulator</th>
+                        <th style="width: 33%;">Return</th>
+                        <th style="width: 13%;">Frequency</th>
+                        <th style="width: 14%;">Deadline</th>
+                        <th style="width: 13%;">Status</th>
+                        <th style="width: 16%;">Responsible</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,7 +58,7 @@
                             <td>{{ $deadline->regulator }}</td>
                             <td>{{ $deadline->title }}</td>
                             <td>{{ ucfirst((string) $deadline->frequency) }}</td>
-                            <td>{{ $deadline->deadline_date?->format('d M Y') ?? '—' }}</td>
+                            <td class="nowrap">{{ $deadline->deadline_date?->format('d M Y') ?? '—' }}</td>
                             <td>
                                 @if ($deadline->isOverdue())
                                     <span class="badge badge-critical">Overdue</span>
@@ -71,23 +74,23 @@
         @endif
     </div>
 
-    <div class="section-block section-break">
+    <div class="section-block section-flow">
         <a name="section-directives"></a>
         <h1 class="section">2. Regulator directives</h1>
 
         @if ($circulars->isEmpty())
             <div class="empty">No regulator circulars are recorded.</div>
         @else
-            <table class="data">
+            <table class="data fixed">
                 <thead>
                     <tr>
-                        <th style="width: 20mm;">Regulator</th>
-                        <th style="width: 32mm;">Reference</th>
-                        <th>Title</th>
-                        <th style="width: 22mm;">Issued</th>
-                        <th style="width: 22mm;">Effective</th>
-                        <th style="width: 20mm;">Impact</th>
-                        <th style="width: 24mm;">Compliance</th>
+                        <th style="width: 11%;">Regulator</th>
+                        <th style="width: 17%;">Reference</th>
+                        <th style="width: 24%;">Title</th>
+                        <th style="width: 12.5%;">Issued</th>
+                        <th style="width: 12.5%;">Effective</th>
+                        <th style="width: 9%;">Impact</th>
+                        <th style="width: 14%;">Compliance</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -96,8 +99,8 @@
                             <td>{{ $circular->regulator }}</td>
                             <td>{{ $circular->circular_ref }}</td>
                             <td>{{ \Illuminate\Support\Str::limit($circular->title, 70) }}</td>
-                            <td>{{ $circular->date_issued?->format('d M Y') ?? '—' }}</td>
-                            <td>{{ $circular->effective_date?->format('d M Y') ?? '—' }}</td>
+                            <td class="nowrap">{{ $circular->date_issued?->format('d M Y') ?? '—' }}</td>
+                            <td class="nowrap">{{ $circular->effective_date?->format('d M Y') ?? '—' }}</td>
                             <td>{{ ucfirst((string) $circular->impact_level) }}</td>
                             <td>
                                 {{ ucwords(str_replace('_', ' ', (string) $circular->compliance_status)) }}
@@ -112,21 +115,21 @@
         @endif
     </div>
 
-    <div class="section-block section-break">
+    <div class="section-block section-flow">
         <a name="section-losses"></a>
         <h1 class="section">3. Reportable loss events</h1>
 
         @if ($losses->isEmpty())
             <div class="empty">No loss events are recorded for the current year.</div>
         @else
-            <table class="data">
+            <table class="data fixed">
                 <thead>
                     <tr>
-                        <th style="width: 24mm;">Reference</th>
-                        <th>Event</th>
-                        <th style="width: 22mm;">Date of loss</th>
-                        <th style="width: 32mm;">Basel L1</th>
-                        <th style="width: 28mm;" class="num">Gross loss</th>
+                        <th style="width: 15%;">Reference</th>
+                        <th style="width: 32%;">Event</th>
+                        <th style="width: 13%;">Date of loss</th>
+                        <th style="width: 18%;">Basel L1</th>
+                        <th style="width: 22%;" class="num">Gross loss</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -134,7 +137,7 @@
                         <tr>
                             <td>{{ $loss->event_reference }}</td>
                             <td>{{ \Illuminate\Support\Str::limit($loss->title, 60) }}</td>
-                            <td>{{ $loss->date_of_loss ? \Carbon\Carbon::parse($loss->date_of_loss)->format('d M Y') : '—' }}</td>
+                            <td class="nowrap">{{ $loss->date_of_loss ? \Carbon\Carbon::parse($loss->date_of_loss)->format('d M Y') : '—' }}</td>
                             <td>{{ ucwords(strtolower(str_replace('_', ' ', (string) $loss->basel_l1_category))) }}</td>
                             <td class="num">{{ $naira($loss->gross_loss_amount_kobo) }}</td>
                         </tr>

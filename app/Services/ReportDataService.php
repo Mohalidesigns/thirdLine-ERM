@@ -233,6 +233,8 @@ class ReportDataService
 
         return [
             'view' => 'reports.pdf.risk-register',
+            // Nine columns: portrait left 24mm for the risk itself.
+            'orientation' => 'landscape',
             'title' => $parameters['report_name'] ?? 'Risk Register Extract',
             'subtitle' => 'Filtered extract from the risk register',
             'periodLabel' => $this->periodLabel($parameters),

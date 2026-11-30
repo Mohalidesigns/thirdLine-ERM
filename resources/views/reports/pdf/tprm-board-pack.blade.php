@@ -63,6 +63,7 @@
                     <div class="value">{{ $portfolio['total'] ?? 0 }}</div>
                     <div class="note">{{ $portfolio['supports_critical_function'] ?? 0 }} support a critical function</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Mean residual</div>
                     <div class="value">{{ $absent($portfolio['mean_residual'] ?? null) }}</div>
@@ -71,11 +72,13 @@
                          the register, and only one of them is honest. --}}
                     <div class="note">across {{ $portfolio['scored'] ?? 0 }} scored engagements</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Unscored</div>
                     <div class="value">{{ $portfolio['unscored'] ?? 0 }}</div>
                     <div class="note">excluded from the average above</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Not tiered</div>
                     <div class="value">{{ $portfolio['untiered'] ?? 0 }}</div>
@@ -215,16 +218,19 @@
                     <div class="value">{{ $findings['open'] ?? 0 }}</div>
                     <div class="note">{{ $findings['overdue'] ?? 0 }} past their remediation date</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Mean finding age</div>
                     <div class="value">{{ $absent($findings['mean_age_days'] ?? null) }}</div>
                     <div class="note">days, from identification</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Overdue assessments</div>
                     <div class="value">{{ $assessments['overdue'] ?? 0 }}</div>
                     <div class="note">{{ $assessments['critical_or_high_overdue'] ?? 0 }} Critical or High</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Evidence already expired</div>
                     <div class="value">{{ $evidence['already_expired'] ?? 0 }}</div>
@@ -283,16 +289,19 @@
                     <div class="value">{{ $incidents['count'] ?? 0 }}</div>
                     <div class="note">{{ $incidents['personal_data'] ?? 0 }} involved personal data</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Estimated loss</div>
                     <div class="value">{{ $absent($incidents['estimated_loss_major'] ?? null) }}</div>
                     <div class="note">{{ $incidents['loss_not_quantified'] ?? 0 }} incidents carry no quantified loss</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Require an exit plan and have none</div>
                     <div class="value">{{ $exit['no_plan'] ?? 0 }}</div>
                     <div class="note">of {{ $exit['require_a_plan'] ?? 0 }} that require one</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Plans never exercised</div>
                     <div class="value">{{ $exit['never_tested'] ?? 0 }}</div>

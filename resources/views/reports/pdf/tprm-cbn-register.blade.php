@@ -54,16 +54,19 @@
                     <div class="value">{{ $summary['total'] }}</div>
                     <div class="note">ICT services, outsourcing and cloud</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Critical tier</div>
                     <div class="value">{{ $summary['critical_tier'] }}</div>
                     <div class="note">{{ $summary['supports_critical_function'] }} support a critical function</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Undocumented connections</div>
                     <div class="value">{{ $summary['undocumented_connections'] }}</div>
                     <div class="note">arrangements with at least one</div>
                 </td>
+                <td class="kpi-gap"></td>
                 <td class="kpi">
                     <div class="label">Access past its end date</div>
                     <div class="value">{{ $summary['access_grants_overdue'] }}</div>

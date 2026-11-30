@@ -4,14 +4,17 @@
             <div class="label">Red</div>
             <div class="value">{{ $data['red'] }}</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi" style="border-left-color: #d69e2e;">
             <div class="label">Amber</div>
             <div class="value">{{ $data['amber'] }}</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi" style="border-left-color: #2d7d46;">
             <div class="label">Green</div>
             <div class="value">{{ $data['green'] }}</div>
         </td>
+        <td class="kpi-gap"></td>
         <td class="kpi" style="border-left-color: #8b95a1;">
             <div class="label">Not measured</div>
             <div class="value">{{ $data['unmeasured'] }}</div>
@@ -23,16 +26,16 @@
 @if ($data['kris']->isEmpty())
     <div class="empty">No key risk indicators are defined.</div>
 @else
-    <table class="data">
+    <table class="data fixed">
         <thead>
             <tr>
-                <th style="width: 20mm;">Code</th>
-                <th>Indicator</th>
-                <th style="width: 26mm;">Owner</th>
-                <th style="width: 22mm;">Frequency</th>
-                <th style="width: 20mm;" class="num">Current</th>
-                <th style="width: 22mm;">Last measured</th>
-                <th style="width: 18mm;">Status</th>
+                <th style="width: 15%;">Code</th>
+                <th style="width: 22%;">Indicator</th>
+                <th style="width: 13%;">Owner</th>
+                <th style="width: 12%;">Frequency</th>
+                <th style="width: 15%;" class="num">Current</th>
+                <th style="width: 12%;">Last measured</th>
+                <th style="width: 11%;">Status</th>
             </tr>
         </thead>
         <tbody>
@@ -51,11 +54,10 @@
                     <td>{{ $kri->name }}</td>
                     <td>{{ $kri->owner?->name ?? 'Unassigned' }}</td>
                     <td>{{ ucfirst((string) $kri->measurement_frequency) }}</td>
-                    <td class="num">
-                        {{ $kri->current_value !== null ? number_format((float) $kri->current_value, 2) : '—' }}
-                        {{ $kri->unit_of_measure }}
+                    <td class="num wrap">
+                        {{ $kri->current_value !== null ? \App\Support\MeasuredValue::format($kri->current_value, $kri->unit_of_measure) : '—' }}
                     </td>
-                    <td>{{ $kri->last_measurement_at ? \Carbon\Carbon::parse($kri->last_measurement_at)->format('d M Y') : 'Never' }}</td>
+                    <td class="nowrap">{{ $kri->last_measurement_at ? \Carbon\Carbon::parse($kri->last_measurement_at)->format('d M Y') : 'Never' }}</td>
                     <td>
                         @if ($badge)
                             <span class="badge {{ $badge }}">{{ ucfirst($status) }}</span>

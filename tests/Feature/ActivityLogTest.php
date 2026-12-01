@@ -2,17 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Middleware\LogRequestActivity;
-use App\Models\ActivityLog;
-use App\Models\Organization;
-use App\Models\Risk;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\Test;
 use Spatie\Permission\Models\Permission;

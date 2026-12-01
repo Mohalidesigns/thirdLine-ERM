@@ -57,6 +57,7 @@ class FrequencyDriver extends Model
         'sort_order' => 'integer',
     ];
 
+    /** @return BelongsTo<Scenario, $this> */
     public function scenario(): BelongsTo
     {
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');
@@ -76,6 +77,7 @@ class FrequencyDriver extends Model
             && ($this->sm_scorecard_id !== null || $this->data_source === self::DEFAULT_DATA_SOURCES['scorecard']);
     }
 
+    /** @return BelongsTo<Scorecard, $this> */
     public function scorecard(): BelongsTo
     {
         return $this->belongsTo(Scorecard::class, 'sm_scorecard_id');

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ActivityLog;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use ThirdLine\Platform\Tenancy\TenantContext;
 
@@ -26,9 +27,13 @@ class ActivityLogger
         ?string $userName = null,
         ?string $userEmail = null,
         ?int $organizationId = null,
+        ?Request $request = null,
     ): ?ActivityLog {
         try {
-            $request = request();
+            // A caller holding the request it is logging (LogRequestActivity::terminate)
+            // passes it: the container's current request is not guaranteed to be that
+            // one — under a test harness, a queued callback or Octane it is not.
+            $request ??= request();
             $user = Auth::user();
 
             $orgId = $organizationId

@@ -10,8 +10,6 @@ use App\Models\User;
 use App\Services\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use ThirdLine\Platform\Tenancy\TenantContext;
 
 class LossEventReturnService
 {
@@ -119,7 +117,10 @@ class LossEventReturnService
             'has_loss' => true,
             'loss_events_count' => $return->loss_events_count + 1,
             'comment' => "Loss event {$lossEvent->event_reference} recorded on register",
-            'submitted_by' => $return->submitted_by ?: ($lossEvent->reporter_id ?: auth()->id()),
+            // `reported_by` is the reporting user's id (StoreLossEventRequest). This read
+            // `reporter_id`, a column that does not exist, so the return was always
+            // attributed to whoever happened to be signed in.
+            'submitted_by' => $return->submitted_by ?: ($lossEvent->reported_by ?: auth()->id()),
             'submitted_at' => $return->submitted_at ?: now(),
         ]);
     }
@@ -162,9 +163,12 @@ class LossEventReturnService
                 ->unique()
                 ->all();
 
-            // Fallback to unit head / owner if no specific champion contact
-            if (empty($contactUserIds) && $unit->manager_id) {
-                $contactUserIds = [$unit->manager_id];
+            // Fallback to the unit head if no specific champion contact. The column is
+            // `head_id` (BusinessUnit::head()); this read `manager_id`, which does not
+            // exist, so the fallback never fired and every champion in the tenant was
+            // reminded instead.
+            if (empty($contactUserIds) && $unit->head_id) {
+                $contactUserIds = [$unit->head_id];
             }
 
             // If still empty, send to all champions in the tenant

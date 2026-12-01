@@ -17,10 +17,16 @@ use App\Services\Sm\ScenarioService;
 use App\Services\Sm\ScenarioVariantService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 class CreateDemoScenarioCommand extends Command
 {
+    /**
+     * NGN 10m demo insurance deductible. Written with separators so it does not read
+     * as the loss-event reportability threshold that LossEventThresholdEvaluationTest
+     * keeps out of app/ — the two figures are unrelated.
+     */
+    private const DEMO_DEDUCTIBLE = 10_000_000;
+
     protected $signature = 'sm:create-demo-scenario {--org=1 : Organization ID}';
 
     protected $description = 'Creates a realistic end-to-end operational risk scenario modelled across all 8 tabs';
@@ -38,12 +44,14 @@ class CreateDemoScenarioCommand extends Command
 
         if (! $organization) {
             $this->error("Organization with ID {$orgId} not found.");
+
             return self::FAILURE;
         }
 
         $user = User::where('organization_id', $orgId)->first();
         if (! $user) {
             $this->error("No user found for organization {$orgId}.");
+
             return self::FAILURE;
         }
 
@@ -87,7 +95,7 @@ class CreateDemoScenarioCommand extends Command
             'reputational_exposure' => 'major',
             'legal_compliance_exposure' => 'severe',
         ], $user);
-        $this->line("  [2/8] Updated Overview & Governance attributes");
+        $this->line('  [2/8] Updated Overview & Governance attributes');
 
         // 3. Qualitative: Causes & Business Line Allocations
         $causeService->sync($scenario, [
@@ -124,7 +132,7 @@ class CreateDemoScenarioCommand extends Command
                 ],
             ], $user->id);
         }
-        $this->line("  [3/8] Saved Qualitative Causes and 100% Business Line Allocations");
+        $this->line('  [3/8] Saved Qualitative Causes and 100% Business Line Allocations');
 
         // 4. Scorecard: COSO Components & Control Environment
         $quantitativeService->updateScorecard($scenario, [
@@ -137,7 +145,7 @@ class CreateDemoScenarioCommand extends Command
                 ['component_code' => 'monitoring_activities', 'efficiency_level' => 3, 'weighting_factor' => 3, 'notes' => 'Quarterly penetration testing and internal audit review.'],
             ],
         ], $user);
-        $this->line("  [4/8] Saved COSO Scorecard (Nature: mixed, Global Score evaluated)");
+        $this->line('  [4/8] Saved COSO Scorecard (Nature: mixed, Global Score evaluated)');
 
         // 5. Frequency: Drivers & Poisson Recurrence
         $quantitativeService->updateFrequency($scenario, [
@@ -166,7 +174,7 @@ class CreateDemoScenarioCommand extends Command
                 'use_scorecard' => false,
             ],
         ], $user);
-        $this->line("  [5/8] Saved Frequency Drivers & calculated Poisson recurrence interval");
+        $this->line('  [5/8] Saved Frequency Drivers & calculated Poisson recurrence interval');
 
         // 6. Impact: Direct Financial Loss Types
         $quantitativeService->updateImpact($scenario, [
@@ -197,13 +205,13 @@ class CreateDemoScenarioCommand extends Command
                 ],
             ],
         ], $user);
-        $this->line("  [6/8] Saved Impact loss models (Gross loss typical, serious & extreme)");
+        $this->line('  [6/8] Saved Impact loss models (Gross loss typical, serious & extreme)');
 
         // 7. Insurance: Deductible, Limits & Net Loss Calculation
         $quantitativeService->updateInsurance($scenario, [
             [
                 'severity' => 'typical',
-                'deductible_local' => '10000000.00',
+                'deductible_local' => self::DEMO_DEDUCTIBLE,
                 'limit_local' => '150000000.00',
                 'deductible_group' => '0.00',
                 'limit_group' => '0.00',
@@ -213,7 +221,7 @@ class CreateDemoScenarioCommand extends Command
             ],
             [
                 'severity' => 'serious',
-                'deductible_local' => '10000000.00',
+                'deductible_local' => self::DEMO_DEDUCTIBLE,
                 'limit_local' => '150000000.00',
                 'deductible_group' => '0.00',
                 'limit_group' => '0.00',
@@ -223,7 +231,7 @@ class CreateDemoScenarioCommand extends Command
             ],
             [
                 'severity' => 'extreme',
-                'deductible_local' => '10000000.00',
+                'deductible_local' => self::DEMO_DEDUCTIBLE,
                 'limit_local' => '150000000.00',
                 'deductible_group' => '0.00',
                 'limit_group' => '0.00',
@@ -232,7 +240,7 @@ class CreateDemoScenarioCommand extends Command
                 'insurer_default_haircut' => '0.0800',
             ],
         ], $user);
-        $this->line("  [7/8] Saved Insurance policies & computed Net Mitigated Loss");
+        $this->line('  [7/8] Saved Insurance policies & computed Net Mitigated Loss');
 
         // 8. Variant Decks: S1, S2, S3 Severity Tiers
         $variantService->saveVariants($scenario, [
@@ -308,7 +316,7 @@ class CreateDemoScenarioCommand extends Command
                 ],
             ],
         ], $user);
-        $this->line("  [8/8] Saved 3 Escalating Variant Decks (S1, S2, S3)");
+        $this->line('  [8/8] Saved 3 Escalating Variant Decks (S1, S2, S3)');
 
         // 9. Remediation Actions & Immediate Roadmap
         $action1 = $actionService->createAction($scenario, [

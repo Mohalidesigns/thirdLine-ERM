@@ -108,7 +108,11 @@ class KriDashboardFiguresTest extends TestCase
                 ->where('statusDistribution.2', ['label' => 'Red', 'value' => 1]));
     }
 
-    /** Worst first: red, amber, yellow, green. */
+    /**
+     * Worst first: red, amber, yellow. Green KRIs are not listed — the dashboard's
+     * traffic-light panel shows only KRIs needing attention (KriController::dashboard,
+     * since 359602f); green ones are still counted in the status distribution above.
+     */
     #[Test]
     public function the_traffic_lights_are_ordered_worst_first(): void
     {
@@ -117,11 +121,10 @@ class KriDashboardFiguresTest extends TestCase
         $this->get(route('risk.kri.dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('trafficLights', 5)
+                ->has('trafficLights', 3)
                 ->where('trafficLights.0.status', 'red')
                 ->where('trafficLights.1.status', 'amber')
-                ->where('trafficLights.2.status', 'yellow')
-                ->where('trafficLights.3.status', 'green'));
+                ->where('trafficLights.2.status', 'yellow'));
     }
 
     /** Only red and amber are breaching, worst first, capped at ten. */

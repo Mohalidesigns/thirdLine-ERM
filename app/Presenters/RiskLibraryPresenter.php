@@ -223,7 +223,7 @@ class RiskLibraryPresenter
             'auditTrail' => $item->auditTrail->map(static fn (RiskAuditTrail $trail) => [
                 'id' => $trail->id,
                 'action_type' => $trail->action_type,
-                'actor_name' => $trail->changedByUser?->name ?? 'System',
+                'actor_name' => $trail->changedByUser->name ?? 'System',
                 'created_at' => optional($trail->changed_at)->toIso8601String(),
                 'summary' => $trail->change_reason ?? $trail->field_changed ?? '',
             ])->values()->all(),
@@ -397,8 +397,8 @@ class RiskLibraryPresenter
                 'from_version' => $risk->library_version,
                 'to_version' => $item->current_version,
                 'change_summary' => $toSnap?->change_summary,
-                'updated_by' => $toSnap?->creator?->name ?? 'System',
-                'updated_at' => optional($toSnap?->created_at ?? $item->updated_at)->toIso8601String(),
+                'updated_by' => $toSnap?->creator->name ?? 'System',
+                'updated_at' => optional($toSnap->created_at ?? $item->updated_at)->toIso8601String(),
                 'fields' => $fields,
             ];
         }
@@ -621,8 +621,8 @@ class RiskLibraryPresenter
             $item->title,
             'v'.$item->current_version,
             ucfirst($item->status),
-            $item->category?->name ?? '',
-            $item->category?->cbn_mapping_code ?? '',
+            $item->category->name ?? '',
+            $item->category->cbn_mapping_code ?? '',
             $item->baselL1Enum()?->label() ?? '',
             $item->baselL2Enum()?->label() ?? '',
             (int) ($item->risks_count ?? 0),

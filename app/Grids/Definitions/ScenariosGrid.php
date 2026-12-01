@@ -170,7 +170,7 @@ class ScenariosGrid extends GridDefinition
                 ->sortable('business_units.name')
                 ->searchable('business_units.name')
                 ->hiddenByDefault()
-                ->using(fn (Scenario $s) => $s->businessUnit?->name ?? '—'),
+                ->using(fn (Scenario $s) => $s->businessUnit->name ?? '—'),
 
             // `date('d M Y')` renders "09 Nov 2026", and GridTable already prints "—"
             // for a null cell. These are `_on` columns: Lagos calendar DAYS, never

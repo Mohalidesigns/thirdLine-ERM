@@ -144,8 +144,8 @@ class ProcessPresenter
 
         $byGroup = $groups->map(static function (ProcessGroup $group) use ($topByGroup, $subByGroup, $risksByGroup, $mappedByGroup): array {
             $key = (string) $group->id;
-            $procCount = (int) ($topByGroup->get($key)?->cnt ?? 0);
-            $mappedCount = (int) ($mappedByGroup->get($key)?->cnt ?? 0);
+            $procCount = (int) ($topByGroup->get($key)->cnt ?? 0);
+            $mappedCount = (int) ($mappedByGroup->get($key)->cnt ?? 0);
 
             return [
                 'group_id' => $group->id,
@@ -153,23 +153,23 @@ class ProcessPresenter
                 'group_name' => $group->name,
                 'business_unit_name' => $group->businessUnit?->name,
                 'processes_count' => $procCount,
-                'sub_processes_count' => (int) ($subByGroup->get($key)?->cnt ?? 0),
-                'linked_risks_count' => (int) ($risksByGroup->get($key)?->cnt ?? 0),
+                'sub_processes_count' => (int) ($subByGroup->get($key)->cnt ?? 0),
+                'linked_risks_count' => (int) ($risksByGroup->get($key)->cnt ?? 0),
                 'unmapped_count' => max(0, $procCount - $mappedCount),
             ];
         })->values()->all();
 
-        $ungroupedTop = (int) ($topByGroup->get('ungrouped')?->cnt ?? 0);
+        $ungroupedTop = (int) ($topByGroup->get('ungrouped')->cnt ?? 0);
         if ($ungroupedTop > 0) {
-            $ungroupedMapped = (int) ($mappedByGroup->get('ungrouped')?->cnt ?? 0);
+            $ungroupedMapped = (int) ($mappedByGroup->get('ungrouped')->cnt ?? 0);
             $byGroup[] = [
                 'group_id' => null,
                 'group_code' => null,
                 'group_name' => 'Ungrouped',
                 'business_unit_name' => null,
                 'processes_count' => $ungroupedTop,
-                'sub_processes_count' => (int) ($subByGroup->get('ungrouped')?->cnt ?? 0),
-                'linked_risks_count' => (int) ($risksByGroup->get('ungrouped')?->cnt ?? 0),
+                'sub_processes_count' => (int) ($subByGroup->get('ungrouped')->cnt ?? 0),
+                'linked_risks_count' => (int) ($risksByGroup->get('ungrouped')->cnt ?? 0),
                 'unmapped_count' => max(0, $ungroupedTop - $ungroupedMapped),
             ];
         }
@@ -209,9 +209,9 @@ class ProcessPresenter
                 'id' => $p->id,
                 'code' => $p->code,
                 'name' => $p->name,
-                'group_name' => $p->processGroup?->name ?? 'Ungrouped',
-                'department_name' => $p->businessUnit?->name ?? 'Enterprise / Cross-Departmental',
-                'owner_name' => $p->owner?->name ?? '—',
+                'group_name' => $p->processGroup->name ?? 'Ungrouped',
+                'department_name' => $p->businessUnit->name ?? 'Enterprise / Cross-Departmental',
+                'owner_name' => $p->owner->name ?? '—',
                 'criticality' => $p->criticality,
                 'url' => route('risk.processes.show', $p),
             ])
@@ -385,7 +385,7 @@ class ProcessPresenter
                 'entity_code' => $entity->entity_code,
                 'name' => $entity->name,
                 'entity_type' => $entity->entityType?->name,
-                'is_primary' => (bool) ($entity->pivot?->is_primary ?? false),
+                'is_primary' => (bool) ($entity->pivot->is_primary ?? false),
                 'url' => route('risk.scoping.show', $entity),
             ])->values()->all(),
             'risks' => $visibleRisks->map(static fn (Risk $risk) => [
@@ -410,7 +410,7 @@ class ProcessPresenter
             'auditTrail' => $process->auditTrail->map(static fn (RiskAuditTrail $trail) => [
                 'id' => $trail->id,
                 'action_type' => $trail->action_type,
-                'actor_name' => $trail->changedByUser?->name ?? 'System',
+                'actor_name' => $trail->changedByUser->name ?? 'System',
                 'created_at' => optional($trail->changed_at)->toIso8601String(),
                 'summary' => $trail->change_reason ?? $trail->field_changed ?? '',
             ])->values()->all(),
@@ -714,14 +714,14 @@ class ProcessPresenter
         ];
 
         $rows = $query->get()->map(static fn (BusinessProcess $p) => [
-            $p->processGroup?->code ?? '',
-            $p->processGroup?->name ?? 'Ungrouped',
+            $p->processGroup->code ?? '',
+            $p->processGroup->name ?? 'Ungrouped',
             $p->code,
             $p->apqc_code ?? '',
             $p->name,
-            $p->parent?->code ?? '',
-            $p->businessUnit?->name ?? 'Enterprise / Cross-Departmental',
-            $p->owner?->name ?? '',
+            $p->parent->code ?? '',
+            $p->businessUnit->name ?? 'Enterprise / Cross-Departmental',
+            $p->owner->name ?? '',
             $p->criticality ? ucfirst($p->criticality) : '',
             $p->parent_id !== null ? '' : (int) ($p->sub_processes_count ?? 0),
             (int) ($p->risks_count ?? 0),

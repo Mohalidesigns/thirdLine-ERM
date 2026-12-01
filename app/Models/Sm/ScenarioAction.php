@@ -116,21 +116,25 @@ class ScenarioAction extends Model
         'sort_order' => 'integer',
     ];
 
+    /** @return BelongsTo<Scenario, $this> */
     public function scenario(): BelongsTo
     {
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');
     }
 
+    /** @return BelongsTo<BusinessUnit, $this> */
     public function businessUnit(): BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class, 'business_unit_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return BelongsTo<Issue, $this> */
     public function issue(): BelongsTo
     {
         return $this->belongsTo(Issue::class, 'issue_id');

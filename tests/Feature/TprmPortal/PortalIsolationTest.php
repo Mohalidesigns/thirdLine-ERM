@@ -283,7 +283,14 @@ class PortalIsolationTest extends TestCase
             $names->contains(fn (string $name) => str_ends_with($name, '-tprm-portal')),
             'An internal response must not carry the portal session cookie: '.$names->implode(', '),
         );
-        $this->assertSame('laravel-session', $internalCookie);
+        // The internal page sets the INTERNAL cookie, whatever the install calls it. The
+        // name derives from APP_NAME (config/session.php), so a hard-coded
+        // 'laravel-session' broke the day the product was branded "Vantage ERM".
+        $this->assertFalse(str_ends_with($internalCookie, '-tprm-portal'), 'The captured internal cookie name is the portal one.');
+        $this->assertTrue(
+            $names->contains($internalCookie),
+            "An internal response must carry the internal session cookie {$internalCookie}: ".$names->implode(', '),
+        );
     }
 
     /* ------------------------------------------------------------------ */

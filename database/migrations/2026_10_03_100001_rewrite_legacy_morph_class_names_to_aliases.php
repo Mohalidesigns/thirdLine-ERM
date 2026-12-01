@@ -75,6 +75,7 @@ return new class extends Migration
         'tp_waivers.waivable_type' => 'local kind registry (Waiver), not the global morph map',
         'tp_audit_logs.actor_type' => "a short actor-kind literal ('user', 'system' or 'portal'), never a class name",
         'tp_assessment_messages.author_type' => 'a short role literal (internal or vendor side), never a class name',
+        'activity_logs.auditable_type' => 'application activity log (2026_11_15_100001, after this migration): written as the literal FQCN by ActivityLogger and read only via morphTo(), which resolves a FQCN without the morph map',
     ];
 
     public function up(): void

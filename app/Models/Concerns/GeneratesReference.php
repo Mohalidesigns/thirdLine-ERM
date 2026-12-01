@@ -15,7 +15,8 @@ trait GeneratesReference
         $year = now()->year;
         $stem = $withYear ? "{$prefix}-{$year}-" : "{$prefix}-";
 
-        $orgId = TenantContext::organizationId() ?? auth()->user()?->organization_id;
+        // organizationId() THROWS without a tenant, which made this fallback unreachable.
+        $orgId = TenantContext::organizationIdOrNull() ?? auth()->user()?->organization_id;
 
         $last = static::withoutGlobalScopes()
             ->where($column, 'like', $stem.'%')

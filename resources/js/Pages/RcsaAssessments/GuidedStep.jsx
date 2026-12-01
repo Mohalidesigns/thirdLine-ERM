@@ -158,10 +158,11 @@ export default function GuidedStep({
             {/* Step 5 — controls & control effectiveness */}
             <Section number={5} title="Controls & Control Effectiveness">
                 <div className="mb-3">
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                    <label htmlFor={`guided-controls-${line.id}`} className="block text-xs font-medium text-gray-700 mb-1">
                         Controls:
                     </label>
                     <textarea
+                        id={`guided-controls-${line.id}`}
                         rows={2}
                         className="form-textarea w-full text-sm"
                         disabled={!editable}

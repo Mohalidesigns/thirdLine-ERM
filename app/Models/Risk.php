@@ -19,6 +19,9 @@ use ThirdLine\Platform\Tenancy\BelongsToOrganization;
  *                                    column is unset
  * @property string|null $inherent_rating likewise, banded from that score
  * @property string|null $risk_type
+ * @property int|null $entity_id added in a loop over several tables
+ *                               (2026_02_25_100003), which Larastan's
+ *                               migration reader cannot follow
  */
 class Risk extends Model
 {
@@ -235,7 +238,8 @@ class Risk extends Model
         return $this->belongsTo(BusinessUnit::class);
     }
 
-    public function process()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<BusinessProcess, $this> */
+    public function process(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(BusinessProcess::class, 'process_id');
     }

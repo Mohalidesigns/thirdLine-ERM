@@ -24,7 +24,7 @@ class UpdateProcessGroupRequest extends FormRequest
     {
         /** @var ProcessGroup $group */
         $group = $this->route('processGroup');
-        $orgId = (int) ($this->user()?->organization_id ?? TenantContext::organizationId());
+        $orgId = (int) ($this->user()->organization_id ?? TenantContext::organizationId());
 
         return [
             'code' => [

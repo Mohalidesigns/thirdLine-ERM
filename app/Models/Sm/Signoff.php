@@ -223,7 +223,11 @@ class Signoff extends Model
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');
     }
 
-    /** Nullable: the snapshot in `signatory_name` is the evidence, not this. */
+    /**
+     * Nullable: the snapshot in `signatory_name` is the evidence, not this.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function signer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

@@ -99,16 +99,16 @@ class EventServiceProvider extends ServiceProvider
 
         // Authentication activity logging.
         \Illuminate\Auth\Events\Login::class => [
-            [\App\Listeners\LogAuthActivity::class, 'handleLogin'],
+            \App\Listeners\LogAuthActivity::class.'@handleLogin',
         ],
         \Illuminate\Auth\Events\Logout::class => [
-            [\App\Listeners\LogAuthActivity::class, 'handleLogout'],
+            \App\Listeners\LogAuthActivity::class.'@handleLogout',
         ],
         \Illuminate\Auth\Events\Failed::class => [
-            [\App\Listeners\LogAuthActivity::class, 'handleFailed'],
+            \App\Listeners\LogAuthActivity::class.'@handleFailed',
         ],
         \Illuminate\Auth\Events\PasswordReset::class => [
-            [\App\Listeners\LogAuthActivity::class, 'handlePasswordReset'],
+            \App\Listeners\LogAuthActivity::class.'@handlePasswordReset',
         ],
     ];
 }

@@ -33,7 +33,12 @@ class Filter
         return $filter;
     }
 
-    /** @param array<string, string>|Closure $options */
+    /**
+     * Keys are the filter values. PHP stores a numeric-string key ('1', '0') as an
+     * int, so a yes/no filter has int keys even when written with quotes.
+     *
+     * @param  array<array-key, string>|Closure  $options
+     */
     public function options(array|Closure $options): self
     {
         $this->options = $options;

@@ -74,6 +74,7 @@ class InsuranceCoverage extends Model
         'net_impact' => 'decimal:8',
     ];
 
+    /** @return BelongsTo<Scenario, $this> */
     public function scenario(): BelongsTo
     {
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');

@@ -32,16 +32,19 @@ class IncidentAction extends Model
         'is_mandatory' => 'boolean',
     ];
 
+    /** @return BelongsTo<Incident, $this> */
     public function incident(): BelongsTo
     {
         return $this->belongsTo(Incident::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function verifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
@@ -54,7 +57,7 @@ class IncidentAction extends Model
 
     public function scopeOverdue(Builder $query): Builder
     {
-        return $query->open()->whereNotNull('due_at')->where('due_at', '<', now());
+        return $this->scopeOpen($query)->whereNotNull('due_at')->where('due_at', '<', now());
     }
 
     public function auditAction(string $action, ?array $before = null, ?array $after = null): void

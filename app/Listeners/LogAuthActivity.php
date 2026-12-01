@@ -2,11 +2,13 @@
 
 namespace App\Listeners;
 
+use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Contracts\Auth\Authenticatable;
 
 class LogAuthActivity
 {
@@ -14,12 +16,12 @@ class LogAuthActivity
     {
         ActivityLogger::log(
             event: 'login',
-            subject: $event->user,
+            subject: $this->asUser($event->user),
             description: 'User signed in',
             userId: $event->user->getAuthIdentifier(),
-            userName: $event->user->name ?? null,
-            userEmail: $event->user->email ?? null,
-            organizationId: $event->user->organization_id ?? null,
+            userName: $this->asUser($event->user)?->name,
+            userEmail: $this->asUser($event->user)?->email,
+            organizationId: $this->asUser($event->user)?->organization_id,
         );
     }
 
@@ -31,19 +33,18 @@ class LogAuthActivity
 
         ActivityLogger::log(
             event: 'logout',
-            subject: $event->user,
+            subject: $this->asUser($event->user),
             description: 'User signed out',
             userId: $event->user->getAuthIdentifier(),
-            userName: $event->user->name ?? null,
-            userEmail: $event->user->email ?? null,
-            organizationId: $event->user->organization_id ?? null,
+            userName: $this->asUser($event->user)?->name,
+            userEmail: $this->asUser($event->user)?->email,
+            organizationId: $this->asUser($event->user)?->organization_id,
         );
     }
 
     public function handleFailed(Failed $event): void
     {
-        $credentials = $event->credentials ?? [];
-        $email = is_array($credentials) ? ($credentials['email'] ?? null) : null;
+        $email = $event->credentials['email'] ?? null;
 
         ActivityLogger::log(
             event: 'login_failed',
@@ -54,7 +55,7 @@ class LogAuthActivity
             ],
             userId: $event->user?->getAuthIdentifier(),
             userEmail: $email,
-            organizationId: $event->user?->organization_id,
+            organizationId: $this->asUser($event->user)?->organization_id,
         );
     }
 
@@ -62,12 +63,22 @@ class LogAuthActivity
     {
         ActivityLogger::log(
             event: 'password_reset',
-            subject: $event->user,
+            subject: $this->asUser($event->user),
             description: 'Password reset completed',
             userId: $event->user->getAuthIdentifier(),
-            userName: $event->user->name ?? null,
-            userEmail: $event->user->email ?? null,
-            organizationId: $event->user->organization_id ?? null,
+            userName: $this->asUser($event->user)?->name,
+            userEmail: $this->asUser($event->user)?->email,
+            organizationId: $this->asUser($event->user)?->organization_id,
         );
+    }
+
+    /**
+     * Auth events carry an Authenticatable. Every one this application issues is a
+     * User; anything else (a custom guard) is logged with no subject or profile
+     * fields rather than read for properties the interface does not promise.
+     */
+    private function asUser(?Authenticatable $user): ?User
+    {
+        return $user instanceof User ? $user : null;
     }
 }

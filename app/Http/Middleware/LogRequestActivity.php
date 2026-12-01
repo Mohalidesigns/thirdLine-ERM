@@ -72,6 +72,7 @@ class LogRequestActivity
                     'status' => $status,
                     'params' => $this->safeRouteParameters($request),
                 ],
+                request: $request,
             );
         } catch (\Throwable $e) {
             report($e);

@@ -52,7 +52,7 @@ class KriDepartmentController extends Controller
                 ->where('organization_id', $orgId)
                 ->where('code', 'like', "{$baseCode}%")
                 ->count();
-            $code = $count > 0 ? "{$baseCode}-" . str_pad($count + 1, 2, '0', STR_PAD_LEFT) : $baseCode;
+            $code = $count > 0 ? "{$baseCode}-".sprintf('%02d', $count + 1) : $baseCode;
         }
 
         $unit = BusinessUnit::create([

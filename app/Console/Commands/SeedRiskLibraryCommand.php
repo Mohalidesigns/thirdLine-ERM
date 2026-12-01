@@ -91,7 +91,7 @@ class SeedRiskLibraryCommand extends Command
             if (! isset($clusters[$key])) {
                 $clusters[$key] = [
                     'category_id' => (int) $risk->category_id,
-                    'category_name' => $risk->category?->name ?? '—',
+                    'category_name' => $risk->category->name ?? '—',
                     'title' => trim((string) $risk->title),
                     'description' => trim((string) $risk->description),
                     'risk_source' => $risk->risk_source,

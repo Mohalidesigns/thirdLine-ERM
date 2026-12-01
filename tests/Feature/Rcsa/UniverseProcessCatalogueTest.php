@@ -87,6 +87,14 @@ class UniverseProcessCatalogueTest extends UniverseTestCase
     }
 
     #[Test]
+    public function a_sub_process_cannot_be_created_under_an_inactive_process(): void
+    {
+        $this->onboarding->update(['is_active' => false]);
+
+        $this->create(['name' => 'Orphaned', 'parent_id' => $this->onboarding->id])->assertSessionHasErrors('parent_id');
+    }
+
+    #[Test]
     public function an_import_resolves_a_shared_process_and_prefers_the_units_own(): void
     {
         $shared = $this->process(['name' => 'Enterprise Payments', 'business_unit_id' => null]);

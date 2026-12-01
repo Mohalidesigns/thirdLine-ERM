@@ -530,7 +530,7 @@ class ProcessPresenter
     {
         $rootPath = EntityPolicy::subtreePathFor($user);
 
-        if (! $user->can('entity.view') || $rootPath === '') {
+        if (! $user->can('entity.view') || ! $user->can('update', $process) || $rootPath === '') {
             return [];
         }
 

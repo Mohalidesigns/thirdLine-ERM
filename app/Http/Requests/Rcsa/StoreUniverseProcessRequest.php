@@ -38,9 +38,10 @@ class StoreUniverseProcessRequest extends FormRequest
             'business_unit_id' => ['required', 'integer', Rule::exists('business_units', 'id')->where('organization_id', $orgId)],
             'name' => ['required', 'string', 'max:200'],
             // Present = create a sub-process under this parent.
-            // Top-level only — the catalogue is two levels deep.
+            // Active and top-level only — the catalogue is two levels deep.
             'parent_id' => ['nullable', 'integer', Rule::exists('business_processes', 'id')
                 ->where('organization_id', $orgId)
+                ->where('is_active', true)
                 ->whereNull('parent_id')
                 ->whereNull('deleted_at')],
         ];

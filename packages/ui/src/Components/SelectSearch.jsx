@@ -7,6 +7,13 @@ const SEARCHABLE_FROM = 9;
 /** Rows drawn at once. The rest are reached by typing, which the footer says. */
 const ROW_LIMIT = 200;
 
+/**
+ * Where the list may live. The Headless UI PANEL comes before its dialog root:
+ * Headless treats everything outside the panel as an outside click and closes
+ * the modal on it, its own root included.
+ */
+const HOSTS = '[id^="headlessui-dialog-panel"], [role="dialog"], dialog';
+
 const isSearchable = (el) =>
     el instanceof HTMLSelectElement &&
     !el.multiple &&
@@ -28,6 +35,8 @@ const labelOf = (select) => {
 const readOptions = (select) =>
     Array.from(select.options)
         .map((option, index) => ({
+            el: option,
+            value: option.value,
             index,
             label: option.text,
             group: option.parentElement instanceof HTMLOptGroupElement ? option.parentElement.label : null,
@@ -119,7 +128,7 @@ export default function SelectSearch() {
 
     return createPortal(
         <Panel key={opening} select={select} seed={seed} onClose={() => setSelect(null)} />,
-        select.closest('[role="dialog"], dialog') ?? document.body,
+        select.closest(HOSTS) ?? document.body,
     );
 }
 
@@ -224,11 +233,20 @@ function Panel({ select, seed, onClose }) {
 
     const choose = (option) => {
         if (!option || option.disabled) return;
-        const changed = select.selectedIndex !== option.index;
-        if (changed) {
+        // The select's options may have been re-rendered since the list opened:
+        // find the chosen one again rather than trust its old position.
+        const target =
+            option.el.isConnected && option.el.closest('select') === select && option.el.value === option.value
+                ? option.el
+                : Array.from(select.options).find((o) => o.value === option.value && o.text === option.label);
+        if (!target || !select.isConnected || select.disabled) {
+            close();
+            return;
+        }
+        if (select.selectedIndex !== target.index) {
             // React keeps its own record of a controlled select's value; setting
             // the index on the element and firing `change` is what a user does.
-            select.selectedIndex = option.index;
+            select.selectedIndex = target.index;
             select.dispatchEvent(new Event('input', { bubbles: true }));
             select.dispatchEvent(new Event('change', { bubbles: true }));
         }

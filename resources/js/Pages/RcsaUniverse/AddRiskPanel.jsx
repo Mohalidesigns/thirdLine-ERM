@@ -174,6 +174,9 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
     // leave the form.
     const [creating, setCreating] = useState(null);
     const [newProcessName, setNewProcessName] = useState('');
+    // A ref as well as state: a double Enter fires before the state re-renders.
+    const creatingInFlight = useRef(false);
+    const [creatingBusy, setCreatingBusy] = useState(false);
 
     const openCreate = (which) => {
         setCreating(which);
@@ -183,7 +186,10 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
     const createProcess = () => {
         const name = newProcessName.trim();
 
-        if (name === '' || !form.data.business_unit_id) return;
+        if (name === '' || !form.data.business_unit_id || creatingInFlight.current) return;
+
+        creatingInFlight.current = true;
+        setCreatingBusy(true);
 
         const parentId = creating === 'sub_process' ? form.data.process_id : null;
 
@@ -194,6 +200,10 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
                 preserveScroll: true,
                 preserveState: true,
                 only: ['options', 'flash', 'errors'],
+                onFinish: () => {
+                    creatingInFlight.current = false;
+                    setCreatingBusy(false);
+                },
                 onSuccess: (page) => {
                     setCreating(null);
                     setNewProcessName('');
@@ -252,7 +262,7 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
                         }
                     }}
                 />
-                <button type="button" onClick={createProcess} className="btn-primary text-sm">
+                <button type="button" onClick={createProcess} disabled={creatingBusy} className="btn-primary text-sm">
                     Create
                 </button>
                 <button type="button" onClick={() => setCreating(null)} className="btn-secondary text-sm">

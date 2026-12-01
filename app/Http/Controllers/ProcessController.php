@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Process\AttachLibraryRisksToProcessRequest;
 use App\Http\Requests\Process\StoreProcessRequest;
 use App\Http\Requests\Process\UpdateProcessRequest;
 use App\Models\BusinessProcess;
 use App\Presenters\ProcessPresenter;
 use App\Services\ProcessService;
+use App\Services\RiskLibraryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -91,6 +93,33 @@ class ProcessController extends Controller
             'Processes/Show',
             $this->presenter->show($process, $request->user())
         );
+    }
+
+    /** Create register risks on this process from Risk Library items. */
+    public function attachLibraryRisks(
+        AttachLibraryRisksToProcessRequest $request,
+        BusinessProcess $process,
+        RiskLibraryService $library,
+    ): RedirectResponse {
+        $data = $request->validated();
+
+        $result = $library->attachManyToProcess(
+            $process,
+            array_map('intval', $data['library_item_ids']),
+            isset($data['entity_id']) ? (int) $data['entity_id'] : null,
+            isset($data['risk_owner_id']) ? (int) $data['risk_owner_id'] : null,
+            $request->user(),
+        );
+
+        $message = "Added {$result['created_count']} risk(s) from the Risk Library.";
+
+        if ($result['skipped_count'] > 0) {
+            $message .= " {$result['skipped_count']} already on this process were skipped.";
+        }
+
+        return redirect()
+            ->route('risk.processes.show', ['process' => $process, 'tab' => 'risks'])
+            ->with('success', $message);
     }
 
     public function edit(Request $request, BusinessProcess $process): InertiaResponse

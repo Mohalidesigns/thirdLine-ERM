@@ -13,14 +13,15 @@ export default function Create({
     options = {},
     schema = null,
     canDraftWithAi = false,
+    fromProcess = null,
 }) {
     const { data, setData, post, processing, errors, transform } = useForm({
         title: '',
         description: '',
         category_id: '',
-        business_unit_id: '',
-        process_id: '',
-        risk_owner_id: '',
+        business_unit_id: fromProcess?.business_unit_id ?? '',
+        process_id: fromProcess?.id ?? '',
+        risk_owner_id: fromProcess?.owner_id ?? '',
         risk_steward_id: '',
         identified_by: '',
         date_identified: new Date().toISOString().slice(0, 10),
@@ -41,7 +42,10 @@ export default function Create({
         configured_attributes: seedConfigured(schema),
     });
 
-    transform((form) => toPayload(form, schema));
+    transform((form) => ({
+        ...toPayload(form, schema),
+        ...(fromProcess ? { return_to_process: fromProcess.id } : {}),
+    }));
 
     const submit = (e) => {
         e.preventDefault();
@@ -56,7 +60,7 @@ export default function Create({
 
             <PageHeader
                 title="Register a New Risk"
-                subtitle="Identify, score and classify a risk for the register"
+                subtitle={fromProcess ? `For process: ${fromProcess.name}` : 'Identify, score and classify a risk for the register'}
                 breadcrumbs={[
                     { label: 'Risk Register', href: route('risk.register.index') },
                     { label: 'New Risk' },
@@ -94,7 +98,7 @@ export default function Create({
                 />
 
                 <div className="flex items-center justify-between">
-                    <Link href={route('risk.register.index')} className="btn-secondary text-sm">Cancel</Link>
+                    <Link href={fromProcess?.url ?? route('risk.register.index')} className="btn-secondary text-sm">Cancel</Link>
                     <button type="submit" disabled={processing} className="btn-primary inline-flex items-center gap-2 text-sm disabled:opacity-50">
                         <span className="material-symbols-outlined text-lg">save</span>
                         Create Risk

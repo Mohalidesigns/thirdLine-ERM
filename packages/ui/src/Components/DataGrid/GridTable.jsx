@@ -87,6 +87,7 @@ function EditableCell({ grid, column, row, onSaved }) {
         return (
             <select
                 ref={input}
+                data-native-select
                 value={value}
                 disabled={saving}
                 onChange={(e) => { setValue(e.target.value); save(e.target.value); }}

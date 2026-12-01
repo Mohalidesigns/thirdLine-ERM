@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Risk;
 use App\Grids\GridRegistry;
 use App\Http\Controllers\Concerns\EnforcesNodeScope;
 use App\Http\Controllers\Concerns\PersistsConfiguredAttributes;
+use App\Http\Controllers\Concerns\ReturnsToProcess;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Controls\LinkControlRiskRequest;
 use App\Http\Requests\Controls\StoreControlRequest;
@@ -37,6 +38,7 @@ class ControlController extends Controller
     // Without it, a configured field would render on the form, accept what was
     // typed, and discard it on submit.
     use PersistsConfiguredAttributes;
+    use ReturnsToProcess;
 
     public function __construct(
         private readonly ControlService $controls,
@@ -83,6 +85,7 @@ class ControlController extends Controller
                 // "Create New" on a risk's Controls tab links here with ?risk_id;
                 // the form ticks it only if it is one of the risks it offers.
                 'riskId' => $request->integer('risk_id') ?: null,
+                'fromProcess' => $this->originProcessProps($request),
             ],
         ));
     }
@@ -97,7 +100,7 @@ class ControlController extends Controller
 
         $this->saveConfiguredAttributes($request, $control);
 
-        return redirect()->route('risk.controls.show', $control)
+        return ($this->processRedirect($request) ?? redirect()->route('risk.controls.show', $control))
             ->with('success', "Control {$control->control_code} has been created.");
     }
 

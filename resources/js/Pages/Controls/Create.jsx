@@ -5,7 +5,7 @@ import { formDataFor, initialValues } from '@thirdline/ui/Components/DynamicForm
 import ControlForm from './ControlForm';
 
 /** Migration Phase 3.4: risk/controls/create.blade.php. */
-export default function Create({ businessUnits = [], users = [], risks = [], options = {}, schema = null, riskId = null }) {
+export default function Create({ businessUnits = [], users = [], risks = [], options = {}, schema = null, riskId = null, fromProcess = null }) {
     const { data, setData, post, processing, errors, transform } = useForm({
         name: '',
         description: '',
@@ -23,6 +23,7 @@ export default function Create({ businessUnits = [], users = [], risks = [], opt
     transform(({ configured_attributes: configured, ...rest }) => ({
         ...rest,
         ...(schema ? formDataFor(schema, configured ?? {}) : {}),
+        ...(fromProcess ? { return_to_process: fromProcess.id } : {}),
     }));
 
     const submit = (e) => {
@@ -36,7 +37,7 @@ export default function Create({ businessUnits = [], users = [], risks = [], opt
 
             <PageHeader
                 title="Add a Control"
-                subtitle="Define a control and, optionally, the risks it mitigates"
+                subtitle={fromProcess ? `For process: ${fromProcess.name}` : 'Define a control and, optionally, the risks it mitigates'}
                 breadcrumbs={[
                     { label: 'Controls', href: route('risk.controls.index') },
                     { label: 'New Control' },
@@ -47,7 +48,7 @@ export default function Create({ businessUnits = [], users = [], risks = [], opt
                 <ControlForm {...{ data, setData, errors, businessUnits, users, risks, options, schema }} showRiskLinks />
 
                 <div className="flex items-center justify-between">
-                    <Link href={route('risk.controls.index')} className="btn-secondary text-sm">Cancel</Link>
+                    <Link href={fromProcess?.url ?? route('risk.controls.index')} className="btn-secondary text-sm">Cancel</Link>
                     <button type="submit" disabled={processing} className="btn-primary inline-flex items-center gap-2 text-sm disabled:opacity-50">
                         <span className="material-symbols-outlined text-lg">save</span> Create Control
                     </button>

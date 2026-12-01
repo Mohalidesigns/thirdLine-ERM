@@ -16,8 +16,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 use ThirdLine\Platform\Tenancy\TenantContext;
+use Throwable;
 
 /**
  * WP-06 TASK 2 — the single approval engine.
@@ -773,7 +775,7 @@ class WorkflowEngine
                     $subject,
                     $status === WorkflowInstanceStatus::Rejected ? 'reject' : 'approve',
                     $actor,
-                    $comments,
+                    $this->decisionComment($instance, $actor),
                     $instance,
                 );
             }
@@ -1299,6 +1301,11 @@ class WorkflowEngine
      *
      * AFTER COMMIT: callers are inside a transaction, and mail cannot be rolled
      * back.
+     *
+     * AND NEVER FATAL: by the time this runs the decision is committed. Letting
+     * a failed insert or an unreachable queue out would show an error for an
+     * approval that happened, and would abort the SLA sweep for every task
+     * after this one.
      */
     public function announceDecision(
         Model $subject,
@@ -1335,20 +1342,33 @@ class WorkflowEngine
         $body = $label.' was '.lcfirst($decision).($actor ? ' by '.$actor->name : '').'.'
             .(filled($comments) ? "\n\nComments: {$comments}" : '');
 
-        DB::afterCommit(fn () => NotificationService::sendMany(
-            (int) $organizationId,
-            $recipients,
-            'workflow_decision',
-            $decision.': '.$label,
-            $body,
-            [
-                'workflow_instance_id' => $instance?->id,
-                'entity_type' => $subject->getMorphClass(),
-                'entity_id' => $subject->getKey(),
-            ],
-            null,
-            $outcome === 'approve' ? 'medium' : 'high',
-        ));
+        DB::afterCommit(function () use ($organizationId, $recipients, $decision, $label, $body, $instance, $subject, $outcome) {
+            try {
+                NotificationService::sendMany(
+                    (int) $organizationId,
+                    $recipients,
+                    'workflow_decision',
+                    // notifications_log.subject is varchar(500), and a label can carry a 500-character title.
+                    Str::limit($decision.': '.$label, 490),
+                    $body,
+                    [
+                        'workflow_instance_id' => $instance?->id,
+                        'entity_type' => $subject->getMorphClass(),
+                        'entity_id' => $subject->getKey(),
+                    ],
+                    null,
+                    $outcome === 'approve' ? 'medium' : 'high',
+                );
+            } catch (Throwable $e) {
+                // No recipient, label or comment text: logs are read more
+                // widely than the record is.
+                Log::warning('Workflow decision notification failed: '.$e::class, [
+                    'workflow_instance_id' => $instance?->id,
+                    'entity_type' => $subject->getMorphClass(),
+                    'entity_id' => $subject->getKey(),
+                ]);
+            }
+        });
     }
 
     private function taskLabel(WorkflowTask $task): string
@@ -1366,6 +1386,29 @@ class WorkflowEngine
 
         return $this->subjects->for($subject)?->label($subject)
             ?? class_basename($subject).' #'.$subject->getKey();
+    }
+
+    /**
+     * What the person who just decided said, or null if they said nothing.
+     *
+     * Not lastComment(): that is the newest comment by anybody, which in an
+     * email naming the decider puts a colleague's earlier words in their mouth.
+     * Read from the action log because its ids order decisions made in the same
+     * second, and required to be this actor's own, so a timer that finishes the
+     * process later does not borrow the last reviewer's comment.
+     */
+    private function decisionComment(WorkflowInstance $instance, ?User $actor): ?string
+    {
+        $action = WorkflowAction::query()
+            ->where('instance_id', $instance->id)
+            ->whereNotNull('task_id')
+            ->whereNotIn('action', ['assign', 'cancel', 'delegate', 'escalate'])
+            ->orderByDesc('id')
+            ->first();
+
+        $actorId = $actor->id ?? auth()->id();
+
+        return $action !== null && $action->actor_id === $actorId ? $action->comments : null;
     }
 
     private function lastComment(WorkflowInstance $instance): ?string

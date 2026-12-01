@@ -18,10 +18,9 @@ use ThirdLine\Platform\Tenancy\TenantContext;
  * the risk register and the legacy RCSA screens see — that is the whole
  * argument for not having built a separate `rcsa_processes` table.
  *
- * IT IS GATED ON `rcsa_universe.create`, NOT on a process-administration
- * permission, because there is no such permission in this product: processes
- * have never had their own CRUD screen. Anyone who may add a universe risk may
- * name the process it sits in.
+ * IT IS GATED ON `rcsa_universe.create`, NOT on `process.create`: risk champions
+ * hold the first and, by the owner's 2026-11-27 decision (ADR 0028), not the
+ * second. Anyone who may add a universe risk may name the process it sits in.
  */
 class StoreUniverseProcessRequest extends FormRequest
 {
@@ -39,7 +38,11 @@ class StoreUniverseProcessRequest extends FormRequest
             'business_unit_id' => ['required', 'integer', Rule::exists('business_units', 'id')->where('organization_id', $orgId)],
             'name' => ['required', 'string', 'max:200'],
             // Present = create a sub-process under this parent.
-            'parent_id' => ['nullable', 'integer', Rule::exists('business_processes', 'id')->where('organization_id', $orgId)],
+            // Top-level only — the catalogue is two levels deep.
+            'parent_id' => ['nullable', 'integer', Rule::exists('business_processes', 'id')
+                ->where('organization_id', $orgId)
+                ->whereNull('parent_id')
+                ->whereNull('deleted_at')],
         ];
     }
 }

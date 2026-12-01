@@ -3,9 +3,10 @@ import { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AppLayout';
 import EmptyState from '@thirdline/ui/Components/EmptyState';
 import PageHeader from '@thirdline/ui/Components/PageHeader';
-import RatingBadge from '@thirdline/ui/Components/RatingBadge';
 import StatusBadge from '@thirdline/ui/Components/StatusBadge';
 import tryRoute from '@thirdline/ui/lib/tryRoute';
+import AttachEntity from '@/Components/Processes/AttachEntity';
+import LinkedRisks from '@/Components/Processes/LinkedRisks';
 
 const CRITICALITY_BADGE = {
     critical: { label: 'Critical', cls: 'bg-red-50 text-red-700 border-red-200' },
@@ -60,6 +61,9 @@ export default function Show({
     entities = [],
     risks = [],
     auditTrail = [],
+    rcsaRisks = null,
+    attachableControls = null,
+    attachableEntities = null,
     linkedCounts = { risks: 0, risks_hidden: 0, can_view_risks: false, entities: 0, entities_hidden: 0 },
     can = {},
 }) {
@@ -72,11 +76,14 @@ export default function Show({
             ? [{ key: 'sub_processes', label: `Sub-Processes (${subProcesses.length})` }]
             : []),
         { key: 'entities', label: `Linked Entities (${linkedCounts.entities ?? entities.length})` },
-        { key: 'risks', label: `Linked Risks (${linkedCounts.risks ?? risks.length})` },
+        { key: 'risks', label: `Linked Risks (${(linkedCounts.risks ?? risks.length) + (rcsaRisks?.total ?? 0)})` },
         { key: 'audit', label: `Audit Trail (${auditTrail.length})` },
     ];
 
-    const [tab, setTab] = useState(tabs[0].key);
+    const [tab, setTab] = useState(() => {
+        const asked = new URLSearchParams(window.location.search).get('tab');
+        return tabs.some((t) => t.key === asked) ? asked : tabs[0].key;
+    });
 
     const handleTabKeyDown = (e, index) => {
         if (e.key === 'ArrowRight') {
@@ -439,11 +446,12 @@ export default function Show({
                                 {linkedCounts.entities_hidden} linked {linkedCounts.entities_hidden === 1 ? 'entity is' : 'entities are'} not listed because {linkedCounts.entities_hidden === 1 ? 'it sits' : 'they sit'} outside what you can view in Scoping.
                             </p>
                         )}
+                        {can.attachEntity && <AttachEntity process={process} entities={attachableEntities} />}
                         {(linkedCounts.entities ?? entities.length) === 0 ? (
                             <EmptyState
                                 icon="domain"
                                 title="No linked entities"
-                                description="Attach this process to one or more entities in Scoping to track entity-level risk coverage."
+                                description="Attach this process to one or more entities to track entity-level risk coverage."
                             />
                         ) : entities.length === 0 ? null : (
                             <div className="overflow-x-auto">
@@ -526,112 +534,14 @@ export default function Show({
                                 {linkedCounts.can_view_risks ? `${linkedCounts.risks_hidden} linked ${linkedCounts.risks_hidden === 1 ? 'risk is' : 'risks are'} not listed: outside the part of the organisation you can view, or beyond the first 200.` : 'You can see how many risks are linked, but not the risks themselves: that needs access to the Risk Register.'}
                             </p>
                         )}
-                        {(linkedCounts.risks ?? risks.length) === 0 ? (
-                            <EmptyState
-                                icon="shield"
-                                title="No risks linked to this process"
-                                description="Link risks from the Risk Register or Master Risk Library to establish risk coverage for this process."
-                            />
-                        ) : risks.length === 0 ? null : (
-                            <div className="overflow-x-auto">
-                                <table className="min-w-full divide-y divide-gray-200 text-sm">
-                                    <thead className="bg-gray-50">
-                                        <tr>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Risk Code
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Title
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Category
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Entity
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Owner
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Residual Rating
-                                            </th>
-                                            <th
-                                                scope="col"
-                                                className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase"
-                                            >
-                                                Status
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                        {risks.map((risk) => (
-                                            <tr key={risk.id} className="hover:bg-gray-50">
-                                                <td className="px-4 py-3 font-mono text-xs font-semibold">
-                                                    <Link
-                                                        href={risk.url}
-                                                        className="text-[#1A365D] hover:underline"
-                                                    >
-                                                        {risk.risk_code}
-                                                    </Link>
-                                                    {risk.library_code && (
-                                                        <span className="block text-[11px] font-normal text-gray-500">
-                                                            Library: {risk.library_code}
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-3 font-medium text-gray-900">
-                                                    <Link
-                                                        href={risk.url}
-                                                        className="hover:text-[#1A365D] hover:underline"
-                                                    >
-                                                        {risk.title}
-                                                    </Link>
-                                                </td>
-                                                <td className="px-4 py-3 text-gray-700">
-                                                    {risk.category_name ?? '—'}
-                                                </td>
-                                                <td className="px-4 py-3 text-gray-700">
-                                                    {risk.entity_name ?? '—'}
-                                                </td>
-                                                <td className="px-4 py-3 text-gray-700">
-                                                    {risk.owner_name ?? '—'}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    {risk.residual_rating ? (
-                                                        <RatingBadge rating={risk.residual_rating} />
-                                                    ) : (
-                                                        <span className="text-xs text-gray-400">
-                                                            Not assessed
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    <StatusBadge status={risk.status} />
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
+                        <LinkedRisks
+                            process={process}
+                            risks={risks}
+                            rcsaRisks={rcsaRisks}
+                            total={linkedCounts.risks ?? risks.length}
+                            can={can}
+                            attachableControls={attachableControls}
+                        />
                     </div>
                 )}
 

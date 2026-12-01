@@ -116,16 +116,26 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
     /*  Cascading selects                                                  */
     /* ------------------------------------------------------------------ */
 
-    const processes = useMemo(
-        () =>
-            (options.processes ?? []).filter(
-                (p) =>
-                    p.parent_id === null &&
-                    (!form.data.business_unit_id ||
-                        String(p.business_unit_id) === String(form.data.business_unit_id)),
-            ),
-        [options.processes, form.data.business_unit_id],
-    );
+    // The Processes module's own catalogue: the chosen unit's processes, then the
+    // shared ones (no business unit), which any unit may use. A row already
+    // saved against something else — a process since moved to another unit — keeps
+    // its place in the list, or opening it for edit would blank the placement.
+    const processGroups = useMemo(() => {
+        const unit = String(form.data.business_unit_id);
+        const top = (options.processes ?? []).filter((p) => p.parent_id === null);
+        const own = top.filter((p) => p.business_unit_id !== null && String(p.business_unit_id) === unit);
+        const shared = top.filter((p) => p.business_unit_id === null);
+        const current = top.filter(
+            (p) =>
+                String(p.id) === String(form.data.process_id) && !own.includes(p) && !shared.includes(p),
+        );
+
+        return [
+            { label: 'This business unit', rows: own },
+            { label: 'Shared across business units', rows: shared },
+            { label: 'Currently selected', rows: current },
+        ].filter((group) => group.rows.length > 0);
+    }, [options.processes, form.data.business_unit_id, form.data.process_id]);
 
     const subProcesses = useMemo(
         () =>
@@ -192,15 +202,20 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
                     // answers with a redirect and a toast, not the new id, but
                     // the partial reload above brings back the refreshed
                     // `options.processes` — so the new row is found there by
-                    // what we sent. Highest id wins if the name already existed.
+                    // what we sent. The name may already have been in the catalogue,
+                    // in which case the server answered with that row.
                     const made = (page?.props?.options?.processes ?? [])
                         .filter(
                             (p) =>
-                                p.name === name &&
-                                String(p.business_unit_id) === String(form.data.business_unit_id) &&
-                                (p.parent_id === null ? parentId === null : String(p.parent_id) === String(parentId)),
+                                p.name.toLowerCase() === name.toLowerCase() &&
+                                (parentId === null
+                                    ? p.parent_id === null &&
+                                      (p.business_unit_id === null ||
+                                          String(p.business_unit_id) === String(form.data.business_unit_id))
+                                    : String(p.parent_id) === String(parentId)),
                         )
-                        .sort((a, b) => b.id - a.id)[0];
+                        // The server's order: the unit's own row before a shared namesake.
+                        .sort((a, b) => Number(b.business_unit_id !== null) - Number(a.business_unit_id !== null) || b.id - a.id)[0];
 
                     if (!made) return;
 
@@ -513,12 +528,19 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
                                     disabled={!form.data.business_unit_id}
                                 >
                                     <option value="">Choose a process…</option>
-                                    {processes.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
+                                    {processGroups.map((group) => (
+                                        <optgroup key={group.label} label={group.label}>
+                                            {group.rows.map((p) => (
+                                                <option key={p.id} value={p.id}>
+                                                    {p.code ? `${p.code} — ${p.name}` : p.name}
+                                                </option>
+                                            ))}
+                                        </optgroup>
                                     ))}
                                 </select>
+                                <p className="form-hint">
+                                    From the Process Catalogue. Create one only if it is not listed.
+                                </p>
                                 {inlineCreate('process')}
                             </Field>
 
@@ -545,7 +567,7 @@ export default function AddRiskPanel({ open, onClose, options, editing = null })
                                     <option value="">Choose a sub-process…</option>
                                     {subProcesses.map((p) => (
                                         <option key={p.id} value={p.id}>
-                                            {p.name}
+                                            {p.code ? `${p.code} — ${p.name}` : p.name}
                                         </option>
                                     ))}
                                 </select>

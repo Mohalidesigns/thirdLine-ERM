@@ -14,6 +14,7 @@ use App\Models\Rcsa\RcsaRegisterControl;
 use App\Models\Rcsa\RcsaRegisterRisk;
 use App\Models\Rcsa\RcsaSystem;
 use App\Models\User;
+use App\Services\ProcessService;
 use App\Services\Rcsa\RcsaUniverseService;
 use App\Support\Rcsa\RcsaMethodologyTemplate as Template;
 use App\Support\Rcsa\RcsaScope;
@@ -182,22 +183,19 @@ class UniverseController extends Controller
     }
 
     /**
-     * Create a process or sub-process from inside the Add Risk panel (§6.2).
+     * Create a process or sub-process from inside the Add Risk panel (§6.2),
+     * through the same service the Processes module uses — so it is coded,
+     * audited and grouped like any other catalogue row.
      */
-    public function storeProcess(StoreUniverseProcessRequest $request)
+    public function storeProcess(StoreUniverseProcessRequest $request, ProcessService $processes)
     {
         $data = $request->validated();
 
-        $process = BusinessProcess::create([
-            'organization_id' => TenantContext::organizationId(),
-            'business_unit_id' => $data['business_unit_id'],
-            'parent_id' => $data['parent_id'] ?? null,
-            'name' => $data['name'],
-            'code' => $this->processCode($data['name']),
-            'is_active' => true,
-        ]);
+        ['process' => $process, 'created' => $created] = $processes->firstOrCreateNamed($data, $request->user());
 
-        return back()->with('success', "Process \"{$process->name}\" created.");
+        return back()->with('success', $created
+            ? "Process \"{$process->name}\" created."
+            : "\"{$process->name}\" is already in the process catalogue ({$process->code}); it can be selected.");
     }
 
     /* ------------------------------------------------------------------ */
@@ -280,7 +278,7 @@ class UniverseController extends Controller
             'processes' => BusinessProcess::query()
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'name', 'business_unit_id', 'parent_id'])
+                ->get(['id', 'code', 'name', 'business_unit_id', 'parent_id'])
                 ->all(),
 
             'systems' => RcsaSystem::query()
@@ -325,20 +323,5 @@ class UniverseController extends Controller
         }
 
         return $risks->modelKeys();
-    }
-
-    /**
-     * A short code for an inline-created process.
-     *
-     * `business_processes.code` is not nullable and every existing row has a
-     * short uppercase code, so one is derived rather than asking a user
-     * mid-form for a value they have no basis to choose. Uniqueness is not
-     * enforced on the column, so a collision is harmless.
-     */
-    private function processCode(string $name): string
-    {
-        $code = strtoupper(preg_replace('/[^A-Za-z0-9]+/', '', $name) ?? '');
-
-        return substr($code !== '' ? $code : 'PROC', 0, 20);
     }
 }

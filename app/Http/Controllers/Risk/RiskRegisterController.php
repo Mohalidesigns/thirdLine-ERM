@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Risk;
 
 use App\Grids\GridRegistry;
 use App\Http\Controllers\Concerns\PersistsConfiguredAttributes;
+use App\Http\Controllers\Concerns\ReturnsToProcess;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Register\MapControlRequest;
 use App\Http\Requests\Register\StoreRiskRequest;
@@ -33,6 +34,7 @@ use ThirdLine\Platform\Tenancy\TenantContext;
 class RiskRegisterController extends Controller
 {
     use PersistsConfiguredAttributes;
+    use ReturnsToProcess;
 
     public function __construct(
         private readonly RiskRegisterService $risks,
@@ -226,6 +228,8 @@ class RiskRegisterController extends Controller
                 // feature got a button that 404'd.
                 'canDraftWithAi' => config('features.ai_intelligence')
                     && ($request->user()?->can('ai.view') ?? false),
+                // Set when the form was opened from a process page.
+                'fromProcess' => $this->originProcessProps($request),
             ],
         ));
     }
@@ -240,8 +244,7 @@ class RiskRegisterController extends Controller
 
         $this->saveConfiguredAttributes($request, $risk, 'Risk');
 
-        return redirect()
-            ->route('risk.register.show', $risk)
+        return ($this->processRedirect($request) ?? redirect()->route('risk.register.show', $risk))
             ->with('success', "Risk {$risk->risk_code} has been created successfully.");
     }
 
@@ -366,8 +369,7 @@ class RiskRegisterController extends Controller
     {
         ['control' => $control, 'mapped' => $mapped] = $this->risks->mapControl($register, $request->validated(), $request->user()?->id);
 
-        return redirect()
-            ->route('risk.register.show', $register)
+        return ($this->processRedirect($request) ?? redirect()->route('risk.register.show', $register))
             ->with(
                 $mapped ? 'success' : 'error',
                 $mapped

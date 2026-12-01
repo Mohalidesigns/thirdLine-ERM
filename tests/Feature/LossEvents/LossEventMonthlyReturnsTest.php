@@ -267,4 +267,54 @@ class LossEventMonthlyReturnsTest extends TestCase
                 ->pluck('user_id')->map(fn ($id) => (int) $id)->all()
         );
     }
+
+    #[Test]
+    public function a_reminder_falls_through_to_champions_when_the_unit_head_is_inactive(): void
+    {
+        $head = User::factory()->create(['organization_id' => $this->organization->id, 'is_active' => false]);
+        $unit = BusinessUnit::create([
+            'organization_id' => $this->organization->id,
+            'code' => 'TRX',
+            'name' => 'Trade',
+            'is_active' => true,
+            'head_id' => $head->id,
+        ]);
+        $periodCode = now()->format('Y-m');
+        LossEventReturn::create([
+            'organization_id' => $this->organization->id,
+            'business_unit_id' => $unit->id,
+            'period_code' => $periodCode,
+            'status' => 'pending',
+            'has_loss' => false,
+            'loss_events_count' => 0,
+        ]);
+
+        app(\App\Services\LossEvents\LossEventReturnService::class)
+            ->sendReminders($this->organization->id, $periodCode, $unit->id);
+
+        $this->assertSame(
+            [$this->champion->id],
+            DB::table('notifications_log')
+                ->where('type', 'loss_event_return_reminder')
+                ->pluck('user_id')->map(fn ($id) => (int) $id)->all()
+        );
+    }
+
+    #[Test]
+    public function a_return_opened_after_a_loss_was_logged_names_the_reporter(): void
+    {
+        $this->makeLossEvent([
+            'business_unit_id' => $this->unit->id,
+            'date_of_loss' => now()->startOfMonth()->toDateString(),
+            'reported_by' => $this->champion->id,
+        ]);
+
+        $returns = app(\App\Services\LossEvents\LossEventReturnService::class)
+            ->ensureReturnsForPeriod($this->organization->id, now()->format('Y-m'));
+
+        $this->assertSame(
+            $this->champion->id,
+            (int) $returns->firstWhere('business_unit_id', $this->unit->id)->submitted_by
+        );
+    }
 }

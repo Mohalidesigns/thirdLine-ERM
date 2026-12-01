@@ -2,6 +2,7 @@
 
 namespace App\Listeners;
 
+use App\Models\Tprm\PortalUser;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Auth\Events\Failed;
@@ -16,12 +17,12 @@ class LogAuthActivity
     {
         ActivityLogger::log(
             event: 'login',
-            subject: $this->asUser($event->user),
+            subject: $this->account($event->user),
             description: 'User signed in',
-            userId: $event->user->getAuthIdentifier(),
-            userName: $this->asUser($event->user)?->name,
-            userEmail: $this->asUser($event->user)?->email,
-            organizationId: $this->asUser($event->user)?->organization_id,
+            userId: $this->internalId($event->user),
+            userName: $this->account($event->user)?->name,
+            userEmail: $this->account($event->user)?->email,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
@@ -33,12 +34,12 @@ class LogAuthActivity
 
         ActivityLogger::log(
             event: 'logout',
-            subject: $this->asUser($event->user),
+            subject: $this->account($event->user),
             description: 'User signed out',
-            userId: $event->user->getAuthIdentifier(),
-            userName: $this->asUser($event->user)?->name,
-            userEmail: $this->asUser($event->user)?->email,
-            organizationId: $this->asUser($event->user)?->organization_id,
+            userId: $this->internalId($event->user),
+            userName: $this->account($event->user)?->name,
+            userEmail: $this->account($event->user)?->email,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
@@ -53,9 +54,9 @@ class LogAuthActivity
             properties: [
                 'email' => $email,
             ],
-            userId: $event->user?->getAuthIdentifier(),
+            userId: $this->internalId($event->user),
             userEmail: $email,
-            organizationId: $this->asUser($event->user)?->organization_id,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
@@ -63,22 +64,31 @@ class LogAuthActivity
     {
         ActivityLogger::log(
             event: 'password_reset',
-            subject: $this->asUser($event->user),
+            subject: $this->account($event->user),
             description: 'Password reset completed',
-            userId: $event->user->getAuthIdentifier(),
-            userName: $this->asUser($event->user)?->name,
-            userEmail: $this->asUser($event->user)?->email,
-            organizationId: $this->asUser($event->user)?->organization_id,
+            userId: $this->internalId($event->user),
+            userName: $this->account($event->user)?->name,
+            userEmail: $this->account($event->user)?->email,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
     /**
-     * Auth events carry an Authenticatable. Every one this application issues is a
-     * User; anything else (a custom guard) is logged with no subject or profile
-     * fields rather than read for properties the interface does not promise.
+     * The account behind an auth event: an internal user, or a vendor on the
+     * `tprm-portal` guard. Any other Authenticatable is logged with no subject or
+     * profile fields rather than read for properties the interface does not promise.
      */
-    private function asUser(?Authenticatable $user): ?User
+    private function account(?Authenticatable $user): User|PortalUser|null
     {
-        return $user instanceof User ? $user : null;
+        return $user instanceof User || $user instanceof PortalUser ? $user : null;
+    }
+
+    /**
+     * `activity_logs.user_id` is a key into `users`. A vendor's id belongs to another
+     * table, where the same number is somebody on our staff.
+     */
+    private function internalId(?Authenticatable $user): ?int
+    {
+        return $user instanceof User ? (int) $user->getKey() : null;
     }
 }

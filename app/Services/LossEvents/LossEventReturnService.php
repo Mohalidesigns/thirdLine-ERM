@@ -53,7 +53,7 @@ class LossEventReturnService
                     'status' => $hasLoss ? 'submitted' : 'pending',
                     'has_loss' => $hasLoss,
                     'comment' => $hasLoss ? 'Loss event(s) recorded on register' : null,
-                    'submitted_by' => $hasLoss ? $lossEvents->first()->reporter_id ?? null : null,
+                    'submitted_by' => $hasLoss ? $lossEvents->first()->reported_by : null,
                     'submitted_at' => $hasLoss ? $lossEvents->first()->created_at ?? now() : null,
                     'loss_events_count' => $lossEvents->count(),
                 ]);
@@ -167,8 +167,14 @@ class LossEventReturnService
             // `head_id` (BusinessUnit::head()); this read `manager_id`, which does not
             // exist, so the fallback never fired and every champion in the tenant was
             // reminded instead.
+            // An inactive head would take the reminder to nobody, so the champions get it.
             if (empty($contactUserIds) && $unit->head_id) {
-                $contactUserIds = [$unit->head_id];
+                $contactUserIds = User::query()
+                    ->where('organization_id', $orgId)
+                    ->where('is_active', true)
+                    ->whereKey($unit->head_id)
+                    ->pluck('id')
+                    ->all();
             }
 
             // If still empty, send to all champions in the tenant

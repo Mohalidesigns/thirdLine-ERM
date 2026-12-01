@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,6 +37,12 @@ class ActivityLogger
             $request ??= request();
             $user = Auth::user();
 
+            // A caller that names the actor has said who it was: the signed-in session
+            // does not fill in the rest of somebody else's identity. And only an
+            // internal user's id belongs in `user_id`, a key into `users`.
+            $actorNamed = $userId !== null || $userName !== null || $userEmail !== null;
+            $fallback = $actorNamed ? null : $user;
+
             $orgId = $organizationId
                 ?? ($subject && isset($subject->organization_id) ? $subject->organization_id : null)
                 ?? ($user && isset($user->organization_id) ? $user->organization_id : null)
@@ -43,9 +50,9 @@ class ActivityLogger
 
             return ActivityLog::create([
                 'organization_id' => $orgId,
-                'user_id' => $userId ?? $user?->id,
-                'user_name' => $userName ?? $user?->name,
-                'user_email' => $userEmail ?? $user?->email,
+                'user_id' => $userId ?? ($fallback instanceof User ? $fallback->id : null),
+                'user_name' => $userName ?? ($fallback->name ?? null),
+                'user_email' => $userEmail ?? ($fallback->email ?? null),
                 'event' => $event,
                 'auditable_type' => $subject ? $subject::class : null,
                 'auditable_id' => $subject?->getKey(),

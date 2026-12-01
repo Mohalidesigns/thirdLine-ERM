@@ -118,6 +118,137 @@ class MyTasksTest extends TestCase
         $this->assertSame($this->riskManager->id, $task->fresh()->completed_by);
     }
 
+    /**
+     * Anything but `reject` used to take the unconditional edge, so posting
+     * "x" approved the record.
+     */
+    #[Test]
+    public function an_outcome_that_is_not_a_decision_is_refused_and_decides_nothing(): void
+    {
+        $instance = $this->startReview();
+        $task = $instance->openTasks()->first();
+
+        foreach (['x', 'Reject', 'rejected', 'approved', 'return', 'cancel', 'escalate', '', ['approve'], null] as $outcome) {
+            $this->actingAs($this->riskManager)
+                ->post(route('risk.my-tasks.act', $task), ['outcome' => $outcome])
+                ->assertSessionHasErrors('outcome');
+
+            $this->assertTrue($task->fresh()->isOpen(), 'Decided on: '.json_encode($outcome));
+            $this->assertTrue($instance->fresh()->isOpen());
+        }
+    }
+
+    #[Test]
+    public function a_user_can_reject_from_the_screen(): void
+    {
+        $instance = $this->startReview();
+
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.my-tasks.act', $instance->openTasks()->first()), ['outcome' => 'reject', 'comments' => 'No.'])
+            ->assertRedirect(route('risk.my-tasks.index'));
+
+        $this->assertSame('rejected', $instance->fresh()->outcome);
+    }
+
+    #[Test]
+    public function authorization_runs_before_the_outcome_is_validated(): void
+    {
+        $task = $this->startReview()->openTasks()->first();
+        $analyst = $this->makeUser('analyst-first@example.test', 'risk-analyst');
+
+        $this->actingAs($analyst)
+            ->post(route('risk.my-tasks.act', $task), ['outcome' => 'x'])
+            ->assertForbidden();
+
+        $this->assertTrue($task->fresh()->isOpen());
+    }
+
+    #[Test]
+    public function the_refusal_reaches_the_screen_as_a_message_on_the_outcome_field(): void
+    {
+        $task = $this->startReview()->openTasks()->first();
+
+        $this->actingAs($this->riskManager)
+            ->from(route('risk.my-tasks.show', $task))
+            ->post(route('risk.my-tasks.act', $task), ['outcome' => 'x'])
+            ->assertRedirect(route('risk.my-tasks.show', $task))
+            ->assertSessionHasErrors(['outcome' => 'The selected outcome is invalid.']);
+    }
+
+    #[Test]
+    public function the_engine_refuses_an_unknown_outcome_through_the_approvals_facade_too(): void
+    {
+        $instance = $this->startReview();
+        $subject = $instance->entity()->withoutGlobalScopes()->first();
+
+        try {
+            app(\App\Services\Workflow\ModuleApprovals::class)->decide($subject, 'x', $this->riskManager);
+            $this->fail('An unknown outcome was accepted.');
+        } catch (\RuntimeException) {
+            // expected
+        }
+
+        $this->assertTrue($instance->openTasks()->first()->isOpen());
+        $this->assertTrue($instance->fresh()->isOpen());
+    }
+
+    #[Test]
+    public function the_instance_screens_other_actions_still_work_and_an_unknown_one_is_refused(): void
+    {
+        $instance = $this->startReview();
+        $task = $instance->openTasks()->first();
+
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.workflows.act', $instance), ['action' => 'x'])
+            ->assertSessionHasErrors('action');
+        $this->assertTrue($task->fresh()->isOpen());
+
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.workflows.act', $instance), ['action' => 'comment', 'comments' => 'Noted.'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('workflow_actions', ['instance_id' => $instance->id, 'action' => 'comment']);
+        $this->assertTrue($instance->fresh()->isOpen());
+
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.workflows.act', $instance), ['action' => 'escalate', 'comments' => 'Up.'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('workflow_actions', ['instance_id' => $instance->id, 'action' => 'escalate']);
+        $this->assertTrue($instance->fresh()->isOpen());
+
+        $approved = $this->startReview();
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.workflows.act', $approved), ['action' => 'approve', 'comments' => 'Fine.'])
+            ->assertSessionHas('success');
+        $this->assertFalse($approved->fresh()->isOpen());
+        $this->assertSame('approved', $approved->fresh()->outcome);
+    }
+
+    #[Test]
+    public function the_instance_screen_reject_still_rejects_and_cancel_still_cancels(): void
+    {
+        $rejected = $this->startReview();
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.workflows.act', $rejected), ['action' => 'reject', 'comments' => 'No.'])
+            ->assertSessionHas('success');
+        $this->assertSame('rejected', $rejected->fresh()->outcome);
+
+        $cancelled = $this->startReview();
+        $this->actingAs($this->riskManager)
+            ->post(route('risk.workflows.act', $cancelled), ['action' => 'cancel', 'comments' => 'Withdrawn.']);
+        $this->assertFalse($cancelled->fresh()->isOpen());
+    }
+
+    #[Test]
+    public function a_task_closed_with_a_historical_outcome_still_renders(): void
+    {
+        $instance = $this->startReview();
+        $task = $instance->openTasks()->first();
+        $task->forceFill(['outcome' => 'x', 'status' => WorkflowTaskStatus::Completed, 'completed_at' => now()])->save();
+
+        $this->actingAs($this->riskManager)->get(route('risk.my-tasks.show', $task))->assertOk();
+        $this->actingAs($this->riskManager)->get(route('risk.workflows.show-instance', $instance))->assertOk();
+    }
+
     #[Test]
     public function a_user_the_task_is_not_offered_to_is_refused(): void
     {

@@ -52,6 +52,16 @@ use Throwable;
  */
 class WorkflowEngine
 {
+    /**
+     * What a person, or a timed-out step, can decide.
+     *
+     * Definitions route a rejection on `outcome == 'reject'` and leave the
+     * approval edge unconditional, so any other word used to fall through to
+     * Approved. Returning, delegating, escalating and cancelling are not
+     * outcomes; each has its own method.
+     */
+    public const OUTCOMES = ['approve', 'reject'];
+
     public function __construct(
         private AssigneeResolver $assignees,
         private ConditionEvaluator $conditions,
@@ -234,6 +244,10 @@ class WorkflowEngine
      */
     public function advance(WorkflowTask $task, string $outcome, array $payload = [], ?User $actor = null): WorkflowInstance
     {
+        if (! in_array($outcome, self::OUTCOMES, true)) {
+            throw new RuntimeException('A decision must be one of: '.implode(', ', self::OUTCOMES).'.');
+        }
+
         $instance = $task->instance;
 
         if (! $task->isOpen()) {

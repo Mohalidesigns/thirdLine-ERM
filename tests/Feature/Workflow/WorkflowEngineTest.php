@@ -643,6 +643,27 @@ class WorkflowEngineTest extends TestCase
     }
 
     #[Test]
+    public function the_engine_itself_refuses_an_unknown_outcome(): void
+    {
+        $this->linearDefinition();
+        $assessment = $this->makeAssessment();
+        $instance = $this->engine->startFor('linear_review', $assessment, [], $this->actor);
+        $task = $instance->openTasks()->first();
+
+        try {
+            $this->engine->advance($task, 'x', ['comments' => 'Nonsense.'], $this->riskManager);
+            $this->fail('An unknown outcome was accepted.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('approve, reject', $e->getMessage());
+        }
+
+        $this->assertTrue($task->fresh()->isOpen());
+        $this->assertTrue($instance->fresh()->isOpen());
+        $this->assertSame('in_review', $assessment->fresh()->status);
+        $this->assertDatabaseMissing('workflow_actions', ['instance_id' => $instance->id, 'action' => 'x']);
+    }
+
+    #[Test]
     public function a_rejection_takes_the_rejection_edge(): void
     {
         $this->linearDefinition();

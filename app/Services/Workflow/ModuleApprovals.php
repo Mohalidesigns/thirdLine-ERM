@@ -85,6 +85,10 @@ class ModuleApprovals
             'cancel' => $binding->onCancelled($subject, null, $actor, $comments),
             default => $binding->onApproved($subject, null, $actor, $comments),
         };
+
+        if ($outcome !== 'cancel') {
+            $this->engine->announceDecision($subject, $outcome, $actor, $comments, $this->engine->openInstanceFor($subject));
+        }
     }
 
     /**

@@ -4,13 +4,16 @@ namespace Tests\Feature\Workflow;
 
 use App\Enums\WorkflowInstanceStatus;
 use App\Enums\WorkflowTaskStatus;
+use App\Mail\GenericNotificationMail;
 use App\Models\ApprovalRequest;
 use App\Models\RiskAssessment;
 use App\Models\User;
 use App\Models\WorkflowTask;
+use App\Services\Workflow\ModuleApprovals;
 use App\Services\Workflow\WorkflowEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\Support\CreatesDomainFixtures;
@@ -102,6 +105,44 @@ class WorkflowEngineTest extends TestCase
         // The scores reach the parent risk, which is the domain work that used
         // to sit in the controller and now happens however the decision came in.
         $this->assertSame(12, (int) $assessment->risk->fresh()->inherent_score);
+    }
+
+    #[Test]
+    public function the_submitter_is_emailed_the_decision_and_the_decider_is_not(): void
+    {
+        $this->linearDefinition();
+        $assessment = $this->makeAssessment();
+
+        $instance = $this->engine->startFor('linear_review', $assessment, [], $this->actor);
+
+        Mail::fake();
+        $this->engine->advance($instance->openTasks()->first(), 'reject', ['comments' => 'Add evidence.'], $this->riskManager);
+
+        Mail::assertSent(
+            GenericNotificationMail::class,
+            fn (GenericNotificationMail $mail) => $mail->hasTo($this->actor->email)
+                && str_starts_with($mail->notificationSubject, 'Rejected: ')
+                && str_contains($mail->notificationBody, 'Add evidence.')
+                && str_contains((string) $mail->actionUrl, '/risk/assessments/'.$assessment->id),
+        );
+        Mail::assertNotSent(
+            GenericNotificationMail::class,
+            fn (GenericNotificationMail $mail) => $mail->hasTo($this->riskManager->email),
+        );
+    }
+
+    #[Test]
+    public function deciding_without_owning_the_task_still_tells_the_submitter(): void
+    {
+        $this->linearDefinition();
+        $assessment = $this->makeAssessment();
+        $this->engine->startFor('linear_review', $assessment, [], $this->actor);
+
+        Mail::fake();
+        app(ModuleApprovals::class)->decideDirectly($assessment, 'reject', $this->cro, 'Add evidence.');
+
+        Mail::assertSent(GenericNotificationMail::class, fn (GenericNotificationMail $mail) => $mail->hasTo($this->actor->email));
+        Mail::assertNotSent(GenericNotificationMail::class, fn (GenericNotificationMail $mail) => $mail->hasTo($this->cro->email));
     }
 
     #[Test]

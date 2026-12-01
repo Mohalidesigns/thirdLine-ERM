@@ -121,6 +121,13 @@ class NotificationService
             'RiskAssessment' => 'risk.assessments.show',
             'LossEvent' => 'risk.loss-events.show',
             'Risk' => 'risk.register.show',
+            // Morph aliases: what getMorphClass() returns for the same records.
+            'control_test' => 'risk.control-tests.show',
+            'treatment_plan' => 'risk.treatments.show',
+            'risk_assessment' => 'risk.assessments.show',
+            'loss_event' => 'risk.loss-events.show',
+            'risk' => 'risk.register.show',
+            'issue' => 'risk.issues.show',
         ];
         if (! isset($map[$type])) {
             return null;

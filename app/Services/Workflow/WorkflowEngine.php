@@ -448,6 +448,7 @@ class WorkflowEngine
 
             if ($subject !== null && $binding !== null) {
                 $binding->onReturned($subject, $instance, $actor, $reason);
+                $this->announceDecision($subject, 'return', $actor, $reason, $instance);
             }
 
             $this->run($instance, [$target], $graph, $subject, $actor);
@@ -766,6 +767,16 @@ class WorkflowEngine
                 null,
                 'Workflow '.($instance->definition?->name ?? $instance->definition?->code).' finished: '.$outcome.'.',
             );
+
+            if ($status !== WorkflowInstanceStatus::Cancelled) {
+                $this->announceDecision(
+                    $subject,
+                    $status === WorkflowInstanceStatus::Rejected ? 'reject' : 'approve',
+                    $actor,
+                    $comments,
+                    $instance,
+                );
+            }
         }
 
         return [];
@@ -1273,6 +1284,71 @@ class WorkflowEngine
             route('risk.my-tasks.index', [], false),
             $task->isOverdue() ? 'high' : 'medium',
         );
+    }
+
+    /**
+     * Tell the people who raised a record what was decided about it.
+     *
+     * The engine told approvers a decision was waiting and told nobody the
+     * answer, while the assessment, treatment and control-test screens all
+     * said the author "has been notified". Goes to whoever started the process
+     * and to the record's owner, never to the person who just decided.
+     *
+     * Public because ModuleApprovals::decideDirectly() reaches a decision
+     * without advancing an instance and owes the same message.
+     *
+     * AFTER COMMIT: callers are inside a transaction, and mail cannot be rolled
+     * back.
+     */
+    public function announceDecision(
+        Model $subject,
+        string $outcome,
+        ?User $actor = null,
+        ?string $comments = null,
+        ?WorkflowInstance $instance = null,
+    ): void {
+        $binding = $this->subjects->for($subject);
+        $organizationId = $instance->organization_id ?? $subject->getAttribute('organization_id');
+
+        if ($organizationId === null) {
+            return;
+        }
+
+        $actorId = $actor->id ?? auth()->id();
+
+        $recipients = array_values(array_unique(array_map('intval', array_filter(
+            [$instance?->initiated_by, $binding?->ownerId($subject)],
+            fn ($id) => $id !== null && (int) $id !== (int) $actorId,
+        ))));
+
+        if ($recipients === []) {
+            return;
+        }
+
+        $decision = match ($outcome) {
+            'reject' => 'Rejected',
+            'return' => 'Returned for rework',
+            default => 'Approved',
+        };
+
+        $label = $binding?->label($subject) ?? class_basename($subject).' #'.$subject->getKey();
+        $body = $label.' was '.lcfirst($decision).($actor ? ' by '.$actor->name : '').'.'
+            .(filled($comments) ? "\n\nComments: {$comments}" : '');
+
+        DB::afterCommit(fn () => NotificationService::sendMany(
+            (int) $organizationId,
+            $recipients,
+            'workflow_decision',
+            $decision.': '.$label,
+            $body,
+            [
+                'workflow_instance_id' => $instance?->id,
+                'entity_type' => $subject->getMorphClass(),
+                'entity_id' => $subject->getKey(),
+            ],
+            null,
+            $outcome === 'approve' ? 'medium' : 'high',
+        ));
     }
 
     private function taskLabel(WorkflowTask $task): string

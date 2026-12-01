@@ -72,6 +72,7 @@ class ScorecardComponent extends Model
         'sort_order' => 'integer',
     ];
 
+    /** @return BelongsTo<Scorecard, $this> */
     public function scorecard(): BelongsTo
     {
         return $this->belongsTo(Scorecard::class, 'sm_scorecard_id');

@@ -69,7 +69,7 @@ class ExportController extends Controller
 
         $rows = $risks->map(fn ($r) => [
             $r->risk_code,
-            $r->libraryItem?->code ?? '',
+            $r->libraryItem->code ?? '',
             $r->library_version !== null ? 'v'.$r->library_version : '',
             $r->title,
             $r->category->name ?? '',

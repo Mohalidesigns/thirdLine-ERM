@@ -3,8 +3,6 @@
 namespace App\Services;
 
 use App\Models\Incident;
-use App\Models\IncidentNotification;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**

@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Models\KeyRiskIndicator;
 use App\Models\MeasureThreshold;
 use App\Models\Organization;
-use App\Models\Period;
 use App\Models\User;
 use App\Services\KriMeasureBridge;
 use Carbon\CarbonImmutable;
@@ -73,13 +72,11 @@ class SeedKriReadings extends Command
 
                 foreach ($kris as $kri) {
                     $measure = $bridge->measureFor($kri) ?? $bridge->syncDefinition($kri);
-                    if ($measure) {
-                        MeasureThreshold::withoutGlobalScopes()
-                            ->where('measure_id', $measure->id)
-                            ->whereNull('supersedes_id')
-                            ->where('effective_from', '>', '2025-01-01')
-                            ->update(['effective_from' => '2025-01-01']);
-                    }
+                    MeasureThreshold::withoutGlobalScopes()
+                        ->where('measure_id', $measure->id)
+                        ->whereNull('supersedes_id')
+                        ->where('effective_from', '>', '2025-01-01')
+                        ->update(['effective_from' => '2025-01-01']);
 
                     $green = (float) ($kri->green_threshold ?? 10);
                     $red = (float) ($kri->red_threshold ?? 20);
@@ -105,7 +102,7 @@ class SeedKriReadings extends Command
                         $readingVal = round(max(0, $currentVal + $fluctuation), 4);
 
                         // Notes based on month
-                        $notes = 'Monthly measurement for ' . $date->format('F Y');
+                        $notes = 'Monthly measurement for '.$date->format('F Y');
 
                         try {
                             $bridge->recordMeasurement($kri, $date, $readingVal, [

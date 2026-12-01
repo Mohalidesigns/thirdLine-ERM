@@ -84,13 +84,13 @@ class ProcessGrid extends GridDefinition
                 ->using(fn (BusinessProcess $process) => $process->apqc_code ?? '—'),
 
             Column::make('process_group.name', 'Process Group')
-                ->using(fn (BusinessProcess $process) => $process->processGroup?->name ?? 'Ungrouped'),
+                ->using(fn (BusinessProcess $process) => $process->processGroup->name ?? 'Ungrouped'),
 
             Column::make('business_unit.name', 'Department')
-                ->using(fn (BusinessProcess $process) => $process->businessUnit?->name ?? 'Enterprise / Cross-Departmental'),
+                ->using(fn (BusinessProcess $process) => $process->businessUnit->name ?? 'Enterprise / Cross-Departmental'),
 
             Column::make('owner.name', 'Owner')
-                ->using(fn (BusinessProcess $process) => $process->owner?->name ?? '—'),
+                ->using(fn (BusinessProcess $process) => $process->owner->name ?? '—'),
 
             Column::make('criticality', 'Criticality')
                 ->sortable()

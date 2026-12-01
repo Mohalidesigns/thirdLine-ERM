@@ -8,6 +8,7 @@ use App\Models\IncidentAction;
 use App\Models\IncidentNotification;
 use App\Models\User;
 use App\Support\Money;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -46,10 +47,10 @@ class IncidentService
 
             $this->addTimelineEntry($incident, 'reported', 'Incident reported.', $reporter, $incident->reported_at, true);
 
-            if ($detectedAt) {
-                $this->addTimelineEntry($incident, 'detected', 'Incident detected via '
-                    .($incident->detection_method ?: 'an unrecorded route').'.', $reporter, $detectedAt, true);
-            }
+            // Always written: `detected_at` defaults to now() when the form leaves it
+            // blank, so there is always a detection moment to record.
+            $this->addTimelineEntry($incident, 'detected', 'Incident detected via '
+                .($incident->detection_method ?: 'an unrecorded route').'.', $reporter, $detectedAt, true);
 
             // Notification duties computed at intake
             $this->resolver->resolve($incident);
@@ -389,13 +390,13 @@ class IncidentService
         string $eventType,
         string $description,
         ?User $actor = null,
-        ?Carbon $occurredAt = null,
+        ?CarbonInterface $occurredAt = null,
         bool $isMaterial = false,
     ) {
         return $incident->timeline()->create([
             'organization_id' => $incident->organization_id,
             'occurred_at' => $occurredAt ?? now(),
-            'actor_id' => $actor?->id ?? auth()->id(),
+            'actor_id' => $actor->id ?? auth()->id(),
             'event_type' => $eventType,
             'description' => $description,
             'is_material' => $isMaterial,
@@ -418,8 +419,11 @@ class IncidentService
             ->where('near_miss', false)
             ->selectRaw('basel_event_type, currency, COUNT(*) as incident_count, SUM(net_loss_minor) as net_loss_total')
             ->groupBy('basel_event_type', 'currency')
+            // Aggregate rows, not incidents: read them as plain records. toBase()
+            // keeps the tenant scope (it applies global scopes before handing over).
+            ->toBase()
             ->get()
-            ->map(fn ($row) => [
+            ->map(fn (object $row) => [
                 'basel_event_type' => $row->basel_event_type,
                 'incidents' => (int) $row->incident_count,
                 'net_loss' => Money::of((int) $row->net_loss_total, $row->currency)->jsonSerialize(),

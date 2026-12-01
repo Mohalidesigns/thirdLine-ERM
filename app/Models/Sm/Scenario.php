@@ -48,8 +48,10 @@ use ThirdLine\Platform\Tenancy\BelongsToOrganization;
  * @property string|null $fx_rate
  * @property \Illuminate\Support\Carbon|null $fx_rate_date
  * @property \Illuminate\Support\Carbon|null $designed_on
- * @property \Illuminate\Support\Carbon|null $validated_on
- * @property \Illuminate\Support\Carbon|null $review_due_on
+ * @property-read \Illuminate\Support\Carbon|null $validated_on
+ * @property-write \Illuminate\Support\Carbon|string|null $validated_on date cast: a Y-m-d string is accepted on write
+ * @property-read \Illuminate\Support\Carbon|null $review_due_on
+ * @property-write \Illuminate\Support\Carbon|string|null $review_due_on date cast: a Y-m-d string is accepted on write
  * @property string|null $background
  * @property string|null $rationale
  * @property string|null $reputational_exposure
@@ -414,7 +416,9 @@ class Scenario extends Model
         $queue = [$this->status];
 
         while ($queue !== []) {
-            foreach (self::STATUS_TRANSITIONS[array_shift($queue)] ?? [] as $next) {
+            $current = array_shift($queue);
+
+            foreach (self::STATUS_TRANSITIONS[$current] ?? [] as $next) {
                 if ($next === $target) {
                     return true;
                 }
@@ -553,17 +557,23 @@ class Scenario extends Model
         return $this->belongsTo(BusinessUnit::class, 'business_unit_id');
     }
 
-    /** Provenance only; the snapshot is `fx_rate` + `fx_rate_date`. */
+    /**
+     * Provenance only; the snapshot is `fx_rate` + `fx_rate_date`.
+     *
+     * @return BelongsTo<FxRate, $this>
+     */
     public function fxRateRecord(): BelongsTo
     {
         return $this->belongsTo(FxRate::class, 'fx_rate_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');

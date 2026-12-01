@@ -5,8 +5,6 @@ namespace Tests\Feature\Risk;
 use App\Models\BusinessUnit;
 use App\Models\Incident;
 use App\Models\IncidentAction;
-use App\Models\IncidentNotification;
-use App\Models\User;
 use App\Presenters\NavPresenter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -52,7 +50,7 @@ class IncidentRegisterTest extends TestCase
     #[Test]
     public function nav_presenter_replaces_issues_with_incident_register(): void
     {
-        $presenter = new NavPresenter();
+        $presenter = new NavPresenter;
         $nav = $presenter->for($this->actor);
 
         $keys = array_column($nav['sections'], 'key');

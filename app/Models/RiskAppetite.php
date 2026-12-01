@@ -66,11 +66,13 @@ class RiskAppetite extends Model
         return $this->belongsTo(Organization::class);
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<RiskCategory, $this> */
     public function riskCategory(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(RiskCategory::class);
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<RiskCategory, $this> */
     public function category(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->riskCategory();

@@ -19,7 +19,7 @@ class StoreProcessGroupRequest extends FormRequest
      */
     public function rules(): array
     {
-        $orgId = (int) ($this->user()?->organization_id ?? TenantContext::organizationId());
+        $orgId = (int) ($this->user()->organization_id ?? TenantContext::organizationId());
 
         return [
             'code' => [

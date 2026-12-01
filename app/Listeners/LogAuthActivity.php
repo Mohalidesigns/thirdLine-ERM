@@ -2,11 +2,14 @@
 
 namespace App\Listeners;
 
+use App\Models\Tprm\PortalUser;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Contracts\Auth\Authenticatable;
 
 class LogAuthActivity
 {
@@ -14,12 +17,12 @@ class LogAuthActivity
     {
         ActivityLogger::log(
             event: 'login',
-            subject: $event->user,
+            subject: $this->account($event->user),
             description: 'User signed in',
-            userId: $event->user->getAuthIdentifier(),
-            userName: $event->user->name ?? null,
-            userEmail: $event->user->email ?? null,
-            organizationId: $event->user->organization_id ?? null,
+            userId: $this->internalId($event->user),
+            userName: $this->account($event->user)?->name,
+            userEmail: $this->account($event->user)?->email,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
@@ -31,19 +34,18 @@ class LogAuthActivity
 
         ActivityLogger::log(
             event: 'logout',
-            subject: $event->user,
+            subject: $this->account($event->user),
             description: 'User signed out',
-            userId: $event->user->getAuthIdentifier(),
-            userName: $event->user->name ?? null,
-            userEmail: $event->user->email ?? null,
-            organizationId: $event->user->organization_id ?? null,
+            userId: $this->internalId($event->user),
+            userName: $this->account($event->user)?->name,
+            userEmail: $this->account($event->user)?->email,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
     public function handleFailed(Failed $event): void
     {
-        $credentials = $event->credentials ?? [];
-        $email = is_array($credentials) ? ($credentials['email'] ?? null) : null;
+        $email = $event->credentials['email'] ?? null;
 
         ActivityLogger::log(
             event: 'login_failed',
@@ -52,9 +54,9 @@ class LogAuthActivity
             properties: [
                 'email' => $email,
             ],
-            userId: $event->user?->getAuthIdentifier(),
+            userId: $this->internalId($event->user),
             userEmail: $email,
-            organizationId: $event->user?->organization_id,
+            organizationId: $this->account($event->user)?->organization_id,
         );
     }
 
@@ -62,12 +64,31 @@ class LogAuthActivity
     {
         ActivityLogger::log(
             event: 'password_reset',
-            subject: $event->user,
+            subject: $this->account($event->user),
             description: 'Password reset completed',
-            userId: $event->user->getAuthIdentifier(),
-            userName: $event->user->name ?? null,
-            userEmail: $event->user->email ?? null,
-            organizationId: $event->user->organization_id ?? null,
+            userId: $this->internalId($event->user),
+            userName: $this->account($event->user)?->name,
+            userEmail: $this->account($event->user)?->email,
+            organizationId: $this->account($event->user)?->organization_id,
         );
+    }
+
+    /**
+     * The account behind an auth event: an internal user, or a vendor on the
+     * `tprm-portal` guard. Any other Authenticatable is logged with no subject or
+     * profile fields rather than read for properties the interface does not promise.
+     */
+    private function account(?Authenticatable $user): User|PortalUser|null
+    {
+        return $user instanceof User || $user instanceof PortalUser ? $user : null;
+    }
+
+    /**
+     * `activity_logs.user_id` is a key into `users`. A vendor's id belongs to another
+     * table, where the same number is somebody on our staff.
+     */
+    private function internalId(?Authenticatable $user): ?int
+    {
+        return $user instanceof User ? (int) $user->getKey() : null;
     }
 }

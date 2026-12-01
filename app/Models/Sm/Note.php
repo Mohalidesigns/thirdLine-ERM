@@ -113,7 +113,11 @@ class Note extends Model
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');
     }
 
-    /** Nullable: the snapshot in `author_name` is the evidence, not this. */
+    /**
+     * Nullable: the snapshot in `author_name` is the evidence, not this.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'author_id');

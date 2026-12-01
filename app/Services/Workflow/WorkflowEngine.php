@@ -16,8 +16,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 use ThirdLine\Platform\Tenancy\TenantContext;
+use Throwable;
 
 /**
  * WP-06 TASK 2 — the single approval engine.
@@ -50,6 +52,16 @@ use ThirdLine\Platform\Tenancy\TenantContext;
  */
 class WorkflowEngine
 {
+    /**
+     * What a person, or a timed-out step, can decide.
+     *
+     * Definitions route a rejection on `outcome == 'reject'` and leave the
+     * approval edge unconditional, so any other word used to fall through to
+     * Approved. Returning, delegating, escalating and cancelling are not
+     * outcomes; each has its own method.
+     */
+    public const OUTCOMES = ['approve', 'reject'];
+
     public function __construct(
         private AssigneeResolver $assignees,
         private ConditionEvaluator $conditions,
@@ -232,6 +244,10 @@ class WorkflowEngine
      */
     public function advance(WorkflowTask $task, string $outcome, array $payload = [], ?User $actor = null): WorkflowInstance
     {
+        if (! in_array($outcome, self::OUTCOMES, true)) {
+            throw new RuntimeException('A decision must be one of: '.implode(', ', self::OUTCOMES).'.');
+        }
+
         $instance = $task->instance;
 
         if (! $task->isOpen()) {
@@ -448,6 +464,7 @@ class WorkflowEngine
 
             if ($subject !== null && $binding !== null) {
                 $binding->onReturned($subject, $instance, $actor, $reason);
+                $this->announceDecision($subject, 'return', $actor, $reason, $instance);
             }
 
             $this->run($instance, [$target], $graph, $subject, $actor);
@@ -766,6 +783,16 @@ class WorkflowEngine
                 null,
                 'Workflow '.($instance->definition?->name ?? $instance->definition?->code).' finished: '.$outcome.'.',
             );
+
+            if ($status !== WorkflowInstanceStatus::Cancelled) {
+                $this->announceDecision(
+                    $subject,
+                    $status === WorkflowInstanceStatus::Rejected ? 'reject' : 'approve',
+                    $actor,
+                    $this->decisionComment($instance, $actor),
+                    $instance,
+                );
+            }
         }
 
         return [];
@@ -1275,6 +1302,89 @@ class WorkflowEngine
         );
     }
 
+    /**
+     * Tell the people who raised a record what was decided about it.
+     *
+     * The engine told approvers a decision was waiting and told nobody the
+     * answer, while the assessment, treatment and control-test screens all
+     * said the author "has been notified". Goes to whoever started the process
+     * and to the record's owner, never to the person who just decided.
+     *
+     * Public because ModuleApprovals::decideDirectly() reaches a decision
+     * without advancing an instance and owes the same message.
+     *
+     * AFTER COMMIT: callers are inside a transaction, and mail cannot be rolled
+     * back.
+     *
+     * AND NEVER FATAL: by the time this runs the decision is committed. Letting
+     * a failed insert or an unreachable queue out would show an error for an
+     * approval that happened, and would abort the SLA sweep for every task
+     * after this one.
+     */
+    public function announceDecision(
+        Model $subject,
+        string $outcome,
+        ?User $actor = null,
+        ?string $comments = null,
+        ?WorkflowInstance $instance = null,
+    ): void {
+        $binding = $this->subjects->for($subject);
+        $organizationId = $instance->organization_id ?? $subject->getAttribute('organization_id');
+
+        if ($organizationId === null) {
+            return;
+        }
+
+        $actorId = $actor->id ?? auth()->id();
+
+        $recipients = array_values(array_unique(array_map('intval', array_filter(
+            [$instance?->initiated_by, $binding?->ownerId($subject)],
+            fn ($id) => $id !== null && (int) $id !== (int) $actorId,
+        ))));
+
+        if ($recipients === []) {
+            return;
+        }
+
+        $decision = match ($outcome) {
+            'reject' => 'Rejected',
+            'return' => 'Returned for rework',
+            default => 'Approved',
+        };
+
+        $label = $binding?->label($subject) ?? class_basename($subject).' #'.$subject->getKey();
+        $body = $label.' was '.lcfirst($decision).($actor ? ' by '.$actor->name : '').'.'
+            .(filled($comments) ? "\n\nComments: {$comments}" : '');
+
+        DB::afterCommit(function () use ($organizationId, $recipients, $decision, $label, $body, $instance, $subject, $outcome) {
+            try {
+                NotificationService::sendMany(
+                    (int) $organizationId,
+                    $recipients,
+                    'workflow_decision',
+                    // notifications_log.subject is varchar(500), and a label can carry a 500-character title.
+                    Str::limit($decision.': '.$label, 490),
+                    $body,
+                    [
+                        'workflow_instance_id' => $instance?->id,
+                        'entity_type' => $subject->getMorphClass(),
+                        'entity_id' => $subject->getKey(),
+                    ],
+                    null,
+                    $outcome === 'approve' ? 'medium' : 'high',
+                );
+            } catch (Throwable $e) {
+                // No recipient, label or comment text: logs are read more
+                // widely than the record is.
+                Log::warning('Workflow decision notification failed: '.$e::class, [
+                    'workflow_instance_id' => $instance?->id,
+                    'entity_type' => $subject->getMorphClass(),
+                    'entity_id' => $subject->getKey(),
+                ]);
+            }
+        });
+    }
+
     private function taskLabel(WorkflowTask $task): string
     {
         $instance = $task->instance;
@@ -1290,6 +1400,29 @@ class WorkflowEngine
 
         return $this->subjects->for($subject)?->label($subject)
             ?? class_basename($subject).' #'.$subject->getKey();
+    }
+
+    /**
+     * What the person who just decided said, or null if they said nothing.
+     *
+     * Not lastComment(): that is the newest comment by anybody, which in an
+     * email naming the decider puts a colleague's earlier words in their mouth.
+     * Read from the action log because its ids order decisions made in the same
+     * second, and required to be this actor's own, so a timer that finishes the
+     * process later does not borrow the last reviewer's comment.
+     */
+    private function decisionComment(WorkflowInstance $instance, ?User $actor): ?string
+    {
+        $action = WorkflowAction::query()
+            ->where('instance_id', $instance->id)
+            ->whereNotNull('task_id')
+            ->whereNotIn('action', ['assign', 'cancel', 'delegate', 'escalate'])
+            ->orderByDesc('id')
+            ->first();
+
+        $actorId = $actor->id ?? auth()->id();
+
+        return $action !== null && $action->actor_id === $actorId ? $action->comments : null;
     }
 
     private function lastComment(WorkflowInstance $instance): ?string

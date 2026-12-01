@@ -19,6 +19,9 @@ use ThirdLine\Platform\Tenancy\BelongsToOrganization;
  * own addColumns() helper. Larastan reads schema from Schema::create/table
  * calls it can see statically, so a column added in a loop is invisible to it.
  *
+ * @property int|null $reported_by the reporting user's id; added by
+ *                                 2026_02_22_200038_align_schema_with_controllers,
+ *                                 which Larastan's migration reader does not follow
  * @property bool $is_regulatory_reportable
  * @property bool $is_near_miss
  * @property string|null $regulatory_body

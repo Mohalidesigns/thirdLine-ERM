@@ -68,11 +68,13 @@ class ImpactType extends Model
         'extreme_total' => 'decimal:8',
     ];
 
+    /** @return BelongsTo<Scenario, $this> */
     public function scenario(): BelongsTo
     {
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');
     }
 
+    /** @return HasMany<ImpactCriterion, $this> */
     public function criteria(): HasMany
     {
         return $this->hasMany(ImpactCriterion::class, 'sm_impact_type_id')->orderBy('sort_order');

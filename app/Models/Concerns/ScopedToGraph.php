@@ -75,6 +75,6 @@ trait ScopedToGraph
     {
         $query = $query->where($field ?? $this->getRouteKeyName(), $value);
 
-        return $query instanceof Builder ? $query->visibleTo() : $query;
+        return $query instanceof Builder ? $this->scopeVisibleTo($query) : $query;
     }
 }

@@ -59,21 +59,25 @@ class Scorecard extends Model
         'global_score' => 'decimal:8',
     ];
 
+    /** @return BelongsTo<Scenario, $this> */
     public function scenario(): BelongsTo
     {
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');
     }
 
+    /** @return HasMany<ScorecardComponent, $this> */
     public function components(): HasMany
     {
         return $this->hasMany(ScorecardComponent::class, 'sm_scorecard_id')->orderBy('sort_order');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');

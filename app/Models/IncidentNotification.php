@@ -28,11 +28,13 @@ class IncidentNotification extends Model
         'is_required' => 'boolean',
     ];
 
+    /** @return BelongsTo<Incident, $this> */
     public function incident(): BelongsTo
     {
         return $this->belongsTo(Incident::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function notifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'notified_by');

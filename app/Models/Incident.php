@@ -7,13 +7,13 @@ use App\Models\Concerns\HasObjectIdentity;
 use App\Models\Concerns\ScopedToGraph;
 use App\Services\AuditTrailService;
 use App\Support\Money;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Carbon;
 use ThirdLine\Platform\Tenancy\BelongsToOrganization;
 
 class Incident extends Model
@@ -88,52 +88,65 @@ class Incident extends Model
 
     protected $appends = ['net_loss'];
 
+    /** @return BelongsTo<User, $this> */
     public function reporter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function investigator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'investigator_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function closer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');
     }
 
+    /** @return BelongsTo<BusinessUnit, $this> */
     public function businessUnit(): BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class, 'business_unit_id');
     }
 
-    /** Compatibility alias for entity */
+    /**
+     * Compatibility alias for entity.
+     *
+     * @return BelongsTo<BusinessUnit, $this>
+     */
     public function entity(): BelongsTo
     {
         return $this->businessUnit();
     }
 
+    /** @return BelongsTo<BusinessProcess, $this> */
     public function process(): BelongsTo
     {
         return $this->belongsTo(BusinessProcess::class, 'process_id');
     }
 
+    /** @return HasMany<IncidentAction, $this> */
     public function actions(): HasMany
     {
         return $this->hasMany(IncidentAction::class);
     }
 
+    /** @return HasMany<IncidentTimelineEntry, $this> */
     public function timeline(): HasMany
     {
         return $this->hasMany(IncidentTimelineEntry::class)->orderBy('occurred_at');
     }
 
+    /** @return HasMany<IncidentNotification, $this> */
     public function notifications(): HasMany
     {
         return $this->hasMany(IncidentNotification::class);
@@ -164,7 +177,11 @@ class Incident extends Model
         return $this->netLossMoney()?->jsonSerialize();
     }
 
-    /** Mandatory actions the closure gate cares about. */
+    /**
+     * Mandatory actions the closure gate cares about.
+     *
+     * @return HasMany<IncidentAction, $this>
+     */
     public function openMandatoryActions(): HasMany
     {
         return $this->actions()
@@ -172,6 +189,7 @@ class Incident extends Model
             ->whereNotIn('status', ['Completed', 'Verified', 'Cancelled']);
     }
 
+    /** @return HasMany<IncidentNotification, $this> */
     public function outstandingNotifications(): HasMany
     {
         return $this->notifications()
@@ -180,7 +198,7 @@ class Incident extends Model
     }
 
     /** The event key the notification resolver matches obligations on. */
-    public function notificationEventAt(): ?Carbon
+    public function notificationEventAt(): ?CarbonInterface
     {
         return $this->detected_at ?? $this->occurred_at ?? $this->reported_at;
     }

@@ -75,6 +75,7 @@ class ScenarioVariant extends Model
         'sort_order' => 'integer',
     ];
 
+    /** @return BelongsTo<Scenario, $this> */
     public function scenario(): BelongsTo
     {
         return $this->belongsTo(Scenario::class, 'sm_scenario_id');

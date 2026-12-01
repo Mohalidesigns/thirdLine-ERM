@@ -120,11 +120,6 @@ class ScenarioLifecycle
      */
     public const ALLOCATION_NOT_100_MESSAGE = 'Business-line allocation adds to %s%%. It must add to exactly 100%%.';
 
-    public function __construct(
-        private readonly AllocationService $allocations,
-        private readonly CauseService $causes,
-    ) {}
-
     /* ------------------------------------------------------------------ */
     /*  The gate */
     /* ------------------------------------------------------------------ */
@@ -197,7 +192,6 @@ class ScenarioLifecycle
                 // Two distinct failures, two distinct messages: no lines at all,
                 // versus lines that do not add to 100.00.
                 'allocations' => $total === null,
-                default => false,
             };
 
             if ($failed) {
@@ -583,7 +577,7 @@ class ScenarioLifecycle
      */
     public function recordSignoff(Scenario $scenario, array $row, User $actor): array
     {
-        $signerId = isset($row['user_id']) && $row['user_id'] !== null && $row['user_id'] !== ''
+        $signerId = isset($row['user_id']) && $row['user_id'] !== ''
             ? (int) $row['user_id']
             : null;
         $signer = $signerId === null ? null : User::query()->find($signerId);
@@ -650,7 +644,7 @@ class ScenarioLifecycle
                 // committee member's — and the person the rule is about is the poster,
                 // so naming the snapshot would blame the wrong person for the refusal.
                 $signerId !== null
-                    ? (string) ($row['signatory_name'] ?? $signer?->name ?? 'That signer')
+                    ? (string) ($row['signatory_name'] ?? $signer->name ?? 'That signer')
                     : (string) $actor->name
             );
         }
@@ -664,7 +658,7 @@ class ScenarioLifecycle
             // makes the typed snapshot the evidence, because `user_id` is
             // nullOnDelete and a sign-off whose signatory has left must still say
             // who signed it. "Signed by (deleted user) 4" is not evidence.
-            'signatory_name' => (string) ($row['signatory_name'] ?? $signer?->name ?? ''),
+            'signatory_name' => (string) ($row['signatory_name'] ?? $signer->name ?? ''),
             // A FREE-TEXT CAPACITY, not a platform role name. Spatie names are an
             // implementation detail and renaming one would silently falsify every
             // historical sign-off storing it (§A1.6).

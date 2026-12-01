@@ -25,7 +25,7 @@ class UpdateProcessRequest extends FormRequest
     {
         /** @var BusinessProcess $process */
         $process = $this->route('process');
-        $orgId = (int) ($this->user()?->organization_id ?? TenantContext::organizationId());
+        $orgId = (int) ($this->user()->organization_id ?? TenantContext::organizationId());
         $isSubProcess = $this->input('level') === 'sub_process';
 
         return [

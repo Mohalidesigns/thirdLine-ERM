@@ -32,7 +32,5 @@ return new class extends Migration
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    public function down(): void
-    {
-    }
+    public function down(): void {}
 };

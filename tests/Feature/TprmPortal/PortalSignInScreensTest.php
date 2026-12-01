@@ -3,13 +3,17 @@
 namespace Tests\Feature\TprmPortal;
 
 use App\Mail\Tprm\PortalSignInCode;
+use App\Models\ActivityLog;
 use App\Models\Organization;
 use App\Models\RiskCategory;
 use App\Models\Tprm\PortalUser;
 use App\Models\Tprm\ThirdParty;
+use App\Models\User;
 use App\Services\Tprm\Portal\PortalAuthService;
 use App\Support\Auth\Totp;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -64,6 +68,45 @@ class PortalSignInScreensTest extends TestCase
     /* ------------------------------------------------------------------ */
     /*  The walks */
     /* ------------------------------------------------------------------ */
+
+    #[Test]
+    public function a_vendors_sign_in_and_out_are_logged_as_the_vendor_never_as_a_same_id_employee(): void
+    {
+        $vendor = $this->portalUser(PortalUser::METHOD_EMAIL);
+
+        // `users` and `tp_portal_users` number their rows independently.
+        $employee = User::factory()->create(['organization_id' => $this->bank->id]);
+        $employee->forceFill(['id' => $vendor->id])->save();
+
+        Auth::guard('tprm-portal')->login($vendor);
+        Auth::guard('tprm-portal')->logout();
+
+        foreach (['login', 'logout'] as $event) {
+            $log = ActivityLog::withoutGlobalScopes()->where('event', $event)->sole();
+
+            $this->assertNull($log->user_id, "{$event}: a vendor's id is not a users key.");
+            $this->assertSame('Vendor Operator', $log->user_name);
+            $this->assertSame('ops@cloudspan.test', $log->user_email);
+            $this->assertSame($this->bank->id, (int) $log->organization_id);
+            $this->assertSame(PortalUser::class, $log->auditable_type);
+            $this->assertSame($vendor->id, (int) $log->auditable_id);
+        }
+    }
+
+    #[Test]
+    public function a_vendors_failed_sign_in_is_not_attributed_to_the_signed_in_session(): void
+    {
+        $vendor = $this->portalUser(PortalUser::METHOD_EMAIL);
+        $this->actingAs(User::factory()->create(['organization_id' => $this->bank->id]));
+
+        event(new Failed('tprm-portal', $vendor, ['email' => $vendor->email, 'password' => 'x']));
+
+        $log = ActivityLog::withoutGlobalScopes()->where('event', 'login_failed')->sole();
+        $this->assertNull($log->user_id);
+        $this->assertNull($log->user_name);
+        $this->assertSame('ops@cloudspan.test', $log->user_email);
+        $this->assertSame($this->bank->id, (int) $log->organization_id);
+    }
 
     #[Test]
     public function an_emailed_code_sign_in_walks_from_the_login_screen_to_the_dashboard(): void

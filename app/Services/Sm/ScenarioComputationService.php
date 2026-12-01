@@ -2,6 +2,8 @@
 
 namespace App\Services\Sm;
 
+use App\Models\Sm\ImpactCriterion;
+use App\Models\Sm\ImpactType;
 use App\Models\Sm\InsuranceCoverage;
 use App\Models\Sm\Scenario;
 use App\Models\Sm\Scorecard;
@@ -99,7 +101,7 @@ class ScenarioComputationService
      * Decoded RPN: lambda = Count * (1 - ScorecardScore) * Probability.
      * Interval = 1 / lambda (in years).
      *
-     * @param  array<int, array{driver_type: string, computation_role: string, value: float|string}>  $driversData
+     * @param  array<int, array{computation_role: string, value: float|string|null, sm_scorecard_id?: int|null, use_scorecard?: bool}>  $driversData
      * @param  float|null  $scorecardScore  Global score from scorecard if linked
      * @return array{
      *     total_frequency: float,
@@ -123,7 +125,7 @@ class ScenarioComputationService
                 $isLinked = ! empty($driver['sm_scorecard_id']) || ! empty($driver['use_scorecard']);
                 if ($isLinked && $scorecardScore !== null) {
                     $controlEfficiency = (float) $scorecardScore;
-                } elseif (isset($driver['value']) && $driver['value'] !== null && $driver['value'] !== '') {
+                } elseif (isset($driver['value']) && $driver['value'] !== '') {
                     $controlEfficiency = (float) $driver['value'];
                 } else {
                     $controlEfficiency = $scorecardScore ?? 0.0;
@@ -408,11 +410,11 @@ class ScenarioComputationService
 
             // 3. Impact
             $impactTypes = $scenario->impactTypes()->with('criteria')->get();
-            $typesData = $impactTypes->map(fn ($t) => [
+            $typesData = $impactTypes->map(fn (ImpactType $t) => [
                 'name' => $t->name,
                 'aggregation_template' => $t->aggregation_template,
                 'eligible_to_transfer' => $t->eligible_to_transfer,
-                'criteria' => $t->criteria->map(fn ($c) => [
+                'criteria' => $t->criteria->map(fn (ImpactCriterion $c) => [
                     'computation_role' => $c->computation_role,
                     'typical_value' => (float) $c->typical_value,
                     'serious_value' => (float) $c->serious_value,
@@ -438,13 +440,13 @@ class ScenarioComputationService
             foreach (['typical', 'serious', 'extreme'] as $sev) {
                 $cov = $coverages->get($sev);
                 $covData[$sev] = [
-                    'deductible_local' => $cov?->deductible_local ?? 0.0,
-                    'limit_local' => $cov?->limit_local ?? 0.0,
-                    'deductible_group' => $cov?->deductible_group ?? 0.0,
-                    'limit_group' => $cov?->limit_group ?? 0.0,
-                    'recovery_rate' => $cov?->recovery_rate ?? 1.0,
-                    'probability_of_cover' => $cov?->probability_of_cover ?? 1.0,
-                    'insurer_default_haircut' => $cov?->insurer_default_haircut ?? 0.0,
+                    'deductible_local' => $cov->deductible_local ?? 0.0,
+                    'limit_local' => $cov->limit_local ?? 0.0,
+                    'deductible_group' => $cov->deductible_group ?? 0.0,
+                    'limit_group' => $cov->limit_group ?? 0.0,
+                    'recovery_rate' => $cov->recovery_rate ?? 1.0,
+                    'probability_of_cover' => $cov->probability_of_cover ?? 1.0,
+                    'insurer_default_haircut' => $cov->insurer_default_haircut ?? 0.0,
                 ];
             }
 

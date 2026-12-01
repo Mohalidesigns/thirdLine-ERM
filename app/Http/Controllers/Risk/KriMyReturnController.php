@@ -69,7 +69,7 @@ class KriMyReturnController extends Controller
                 ?? $returns->sortByDesc(fn (KriReturn $r) => $r->period?->end_date?->toDateString())->first();
         }
 
-        if ($return === null && $unit !== null) {
+        if ($return === null) {
             $return = $cycleService->ensureDepartmentReturn($unit, $period !== null ? Period::query()->find($period) : null);
         }
 

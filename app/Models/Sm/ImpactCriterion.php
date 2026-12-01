@@ -55,6 +55,7 @@ class ImpactCriterion extends Model
         'sort_order' => 'integer',
     ];
 
+    /** @return BelongsTo<ImpactType, $this> */
     public function impactType(): BelongsTo
     {
         return $this->belongsTo(ImpactType::class, 'sm_impact_type_id');

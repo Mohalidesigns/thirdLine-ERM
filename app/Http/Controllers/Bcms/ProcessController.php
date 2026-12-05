@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers\Bcms;
 
-use App\Enums\Bcms\IsoClauseRef;
 use App\Enums\Bcms\RaciRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bcms\StoreBcmsProcessRequest;
 use App\Models\Bcms\Process;
-use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use App\Models\ProcessGroup;
 use App\Models\User;
 use App\Services\Bcms\ProcessCatalogueService;
 use App\Services\Bcms\RaciService;
@@ -28,6 +27,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * `RcsaScope` engine and adds the one BCMS difference: a process with no
  * business unit belongs to the organisation and is visible to everyone.
  * Acceptance criterion 5 tests both directions.
+ *
+ * FED FROM PROCESSES. Every row mirrors a process or sub-process in Processes
+ * (`ProcessFeedService`), which is where processes are created and grouped;
+ * there is no create here, and `update()` accepts only the BCMS fields.
  */
 class ProcessController extends Controller
 {
@@ -40,11 +43,14 @@ class ProcessController extends Controller
     {
         Gate::authorize('bcms.process.view');
 
-        $filters = $request->only(['search', 'tier', 'critical', 'unit', 'gap']);
+        $filters = $request->only(['search', 'tier', 'critical', 'unit', 'group', 'gap']);
 
         $query = Process::query()
             ->visibleTo($request->user())
-            ->with(['businessUnit:id,code,name', 'owner:id,name', 'parent:id,code,name'])
+            ->with([
+                'businessUnit:id,code,name', 'owner:id,name', 'parent:id,code,name',
+                'businessProcess:id,process_group_id', 'businessProcess.processGroup:id,code,name',
+            ])
             ->when($filters['search'] ?? null, fn ($q, $term) => $q->where(
                 fn ($inner) => $inner->where('name', 'like', "%{$term}%")
                     ->orWhere('code', 'like', "%{$term}%")
@@ -53,6 +59,9 @@ class ProcessController extends Controller
             ->when($filters['tier'] ?? null, fn ($q, $tier) => $q->where('criticality_tier', $tier))
             ->when(($filters['critical'] ?? null) === 'yes', fn ($q) => $q->where('is_critical_service', true))
             ->when($filters['unit'] ?? null, fn ($q, $unit) => $q->where('business_unit_id', $unit))
+            ->when($filters['group'] ?? null, fn ($q, $group) => $q->whereHas(
+                'businessProcess', fn ($source) => $source->where('process_group_id', $group)
+            ))
             ->orderBy('code');
 
         $gaps = $this->raci->processGaps();
@@ -79,6 +88,10 @@ class ProcessController extends Controller
                 'description' => $p->description,
                 'unit' => $p->businessUnit?->name,
                 'parent' => $p->parent?->code,
+                'group' => $p->businessProcess?->processGroup?->name,
+                'linked' => $p->business_process_id !== null,
+                'source_id' => $p->business_process_id,
+                'status' => $p->status,
                 'owner' => $p->owner?->name,
                 'category' => $p->category,
                 'tier' => $p->criticality_tier,
@@ -95,25 +108,17 @@ class ProcessController extends Controller
             'filters' => $filters,
             'gaps' => $gaps,
             'business_units' => BusinessUnit::query()->orderBy('name')->get(['id', 'code', 'name']),
-            'source_processes' => BusinessProcess::query()->orderBy('code')->get(['id', 'code', 'name']),
+            'process_groups' => ProcessGroup::query()->orderBy('name')->get(['id', 'code', 'name']),
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']),
             'raci_roles' => array_map(fn (RaciRole $r) => [
                 'value' => $r->value, 'label' => $r->label(), 'description' => $r->description(),
             ], RaciRole::cases()),
             'columns' => ProcessCatalogueService::HEADERS,
-            'can' => ['manage' => $request->user()?->can('bcms.process.manage') === true],
+            'can' => [
+                'manage' => $request->user()?->can('bcms.process.manage') === true,
+                'manage_processes' => $request->user()?->can('process.view') === true,
+            ],
         ]);
-    }
-
-    public function store(StoreBcmsProcessRequest $request): RedirectResponse
-    {
-        $process = Process::query()->create($request->validated() + [
-            'status' => 'active',
-            'iso_clause_ref' => IsoClauseRef::Iso22301_8_2_2->value,
-            'created_by' => $request->user()?->getKey(),
-        ]);
-
-        return back()->with('success', "Process {$process->code} added.");
     }
 
     public function update(StoreBcmsProcessRequest $request, Process $process): RedirectResponse

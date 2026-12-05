@@ -72,3 +72,5 @@ registers nothing that already exists.
 - BCMS cannot assume an application inventory exists. Every screen that reads
   one must render an empty state, not a zero. (Development standard §5: a rate
   over nothing is undefined, not zero.)
+
+> **Amended by ADR 0030 (2026-12-05):** `bcms_processes.business_process_id` is no longer optional in practice — every catalogue row is fed from, and mirrors the identity columns of, a `business_processes` record. The BCM fields (tier, critical service, flags, RACI) remain BCMS-owned.

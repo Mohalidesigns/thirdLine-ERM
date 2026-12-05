@@ -736,4 +736,18 @@ class ProcessFeedTest extends TestCase
 
         $this->assertSame($before, $snapshot(), 'The sync reverted what the demo seeder wrote.');
     }
+
+    #[Test]
+    public function with_the_module_off_the_command_writes_nothing_even_with_apply(): void
+    {
+        Process::query()->create(['code' => 'ONLY-BCMS', 'name' => 'Only here', 'status' => 'active']);
+        config()->set('features.bcms', false);
+
+        $this->artisan('bcms:sync-processes', ['--apply' => true])
+            ->expectsOutputToContain('switched off')
+            ->assertSuccessful();
+
+        $this->assertSame(0, BusinessProcess::query()->count());
+        $this->assertNull(Process::query()->where('code', 'ONLY-BCMS')->value('business_process_id'));
+    }
 }

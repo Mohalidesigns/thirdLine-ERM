@@ -73,9 +73,11 @@ The user settled two questions on 2026-12-05:
   and Processes records linked from more than one catalogue row (only the first is kept in
   step; there is no unique index on `business_process_id`). **The owner reads the dry run
   against production before the first deploy that carries this change.**
-- The feed and the deploy step write `bcms_processes` rows whatever `features.bcms` says.
-  This is intended: the catalogue is ready the moment BCMS is switched on, and nothing
-  outside BCMS reads it.
+- The observer writes `bcms_processes` rows whatever `features.bcms` says. This is
+  intended: the catalogue is ready the moment BCMS is switched on, and nothing outside BCMS
+  reads it. `bcms:sync-processes`, like every `bcms:` command, does nothing while the module
+  is off (`BcmsCommandsRespectFeatureFlagTest`); run it once after switching BCMS on, or let
+  the next deploy run it.
 
 - The catalogue screen gains a Process group column and filter, a "Manage in Processes"
   action and a link from each row to its Processes record.

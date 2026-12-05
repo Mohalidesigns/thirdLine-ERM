@@ -34,6 +34,15 @@ class SyncBcmsProcesses extends Command
 
     public function handle(ProcessFeedService $feed): int
     {
+        // Every bcms: command no-ops while the module is off (house rule,
+        // BcmsCommandsRespectFeatureFlagTest). The observer still feeds the
+        // catalogue regardless; this backfill waits for the module.
+        if (! config('features.bcms')) {
+            $this->line('The BCMS module is switched off; nothing to sync.');
+
+            return self::SUCCESS;
+        }
+
         $apply = (bool) $this->option('apply');
         $failed = [];
 

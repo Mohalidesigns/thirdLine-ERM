@@ -537,14 +537,18 @@ class Phase1ScreensTest extends TestCase
     {
         $user = $this->userWith(['bcms.process.view', 'bcms.process.manage'], 'risk@khb.test');
 
-        $this->actingAs($user)->post(route('bcms.processes.store'), [
-            'code' => 'BCP-001', 'name' => 'Payments', 'is_critical_service' => true,
+        $process = $this->process('BCP-001', null);
+
+        $this->actingAs($user)->put(route('bcms.processes.update', $process), [
+            'is_critical_service' => true,
         ])->assertSessionHasErrors('critical_service_justification');
 
-        $this->actingAs($user)->post(route('bcms.processes.store'), [
-            'code' => 'BCP-001', 'name' => 'Payments', 'is_critical_service' => true,
+        $this->actingAs($user)->put(route('bcms.processes.update', $process), [
+            'is_critical_service' => true,
             'critical_service_justification' => 'It is part of the national payments system.',
         ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertTrue($process->refresh()->is_critical_service);
     }
 
     #[Test]

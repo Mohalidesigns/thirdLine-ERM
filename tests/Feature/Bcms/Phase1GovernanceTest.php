@@ -20,6 +20,7 @@ use App\Models\Bcms\Plan;
 use App\Models\Bcms\Process;
 use App\Models\Bcms\Programme;
 use App\Models\Bcms\ProgrammeObligation;
+use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
 use App\Models\Issue;
 use App\Models\Organization;
@@ -252,38 +253,52 @@ class Phase1GovernanceTest extends TestCase
     /*  Criterion 3 — the import round trip */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * The catalogue is fed from Processes: creating these there is what puts
+     * them in the BCMS catalogue (ProcessFeedService, via the observer).
+     */
+    private function feedFromProcesses(string ...$codes): void
+    {
+        foreach ($codes as $code) {
+            BusinessProcess::create([
+                'organization_id' => $this->organization->id, 'code' => $code,
+                'name' => "Process {$code}", 'is_active' => true,
+            ]);
+        }
+    }
+
     #[Test]
     public function a_dry_run_reports_every_invalid_row_and_writes_nothing(): void
     {
-        BusinessUnit::create([
-            'organization_id' => $this->organization->id, 'code' => 'BU-OPS', 'name' => 'Operations', 'is_active' => true,
-        ]);
+        $this->feedFromProcesses('BCP-001', 'BCP-004', 'BCP-005');
+        $before = Process::query()->orderBy('id')->get()->toArray();
 
         $path = $this->workbook([
             // valid
             ['BCP-001', 'Payments', 'Settlement', 'BU-OPS', '', $this->author->email, 'Operations', '1', 'yes', 'It is a critical service because…', '', ''],
             // 1: no code
             ['', 'Nameless code', '', 'BU-OPS', '', '', '', '2', 'no', '', '', ''],
-            // 2: no name
-            ['BCP-002', '', '', 'BU-OPS', '', '', '', '2', 'no', '', '', ''],
-            // 3: unknown business unit
+            // 2: a code that is not in Processes — the import never creates
             ['BCP-003', 'Orphan', '', 'BU-NOPE', '', '', '', '2', 'no', '', '', ''],
-            // 4: tier out of range
+            // 3: tier out of range
             ['BCP-004', 'Bad tier', '', 'BU-OPS', '', '', '', '9', 'no', '', '', ''],
-            // 5: critical service with no justification
+            // 4: critical service with no justification
             ['BCP-005', 'Undefended', '', 'BU-OPS', '', '', '', '1', 'yes', '', '', ''],
-            // 6: duplicate code
+            // 5: duplicate code
             ['BCP-001', 'Duplicate', '', 'BU-OPS', '', '', '', '3', 'no', '', '', ''],
         ]);
 
         $result = app(ProcessCatalogueService::class)->dryRun($path);
 
-        $this->assertSame(6, $result['invalid'], 'The dry run should report exactly the six broken rows.');
+        $this->assertSame(5, $result['invalid'], 'The dry run should report exactly the five broken rows.');
         $this->assertSame(1, $result['valid']);
-        $this->assertSame(0, Process::query()->count(), 'A dry run wrote to the database.');
+        $this->assertSame($before, Process::query()->orderBy('id')->get()->toArray(), 'A dry run wrote to the database.');
 
         // The row numbers are the ones Excel shows, not the array index.
-        $this->assertSame([3, 4, 5, 6, 7, 8], array_values(array_unique(array_column($result['errors'], 'row'))));
+        $this->assertSame([3, 4, 5, 6, 7], array_values(array_unique(array_column($result['errors'], 'row'))));
+
+        $unknown = collect($result['errors'])->firstWhere('row', 4);
+        $this->assertStringContainsString('in Processes', $unknown['message']);
 
         $justification = collect($result['errors'])->firstWhere('column', 'Critical service justification');
         $this->assertNotNull($justification);
@@ -291,21 +306,28 @@ class Phase1GovernanceTest extends TestCase
     }
 
     #[Test]
-    public function a_corrected_file_imports_cleanly_and_the_export_round_trips(): void
+    public function a_corrected_file_updates_the_bcms_columns_only_and_the_export_round_trips(): void
     {
-        BusinessUnit::create([
-            'organization_id' => $this->organization->id, 'code' => 'BU-OPS', 'name' => 'Operations', 'is_active' => true,
-        ]);
+        $codes = [];
+
+        for ($i = 1; $i <= 200; $i++) {
+            $codes[] = 'BCP-'.str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+        }
+
+        $this->feedFromProcesses(...$codes);
+        $this->assertSame(200, Process::query()->count());
 
         $rows = [];
 
-        for ($i = 1; $i <= 200; $i++) {
-            $code = 'BCP-'.str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+        foreach ($codes as $n => $code) {
+            $i = $n + 1;
             $critical = $i <= 8;
 
             $rows[] = [
-                $code, "Process {$i}", "Description {$i}", 'BU-OPS',
-                $i > 1 ? 'BCP-001' : '', $this->author->email, 'Operations',
+                // Identity columns are Processes' to change: a different name,
+                // unit, parent or owner in the file is ignored, not applied.
+                $code, "Renamed {$i}", "Description {$i}", 'BU-NOPE',
+                $i > 1 ? 'BCP-001' : '', 'nobody@khb.test', 'Operations',
                 (string) (($i % 4) + 1), $critical ? 'yes' : 'no',
                 $critical ? 'Designated because it delivers a service the CBN treats as critical.' : '',
                 $critical ? 'open_banking, payments' : '', '',
@@ -314,22 +336,23 @@ class Phase1GovernanceTest extends TestCase
 
         $result = app(ProcessCatalogueService::class)->import($this->workbook($rows));
 
-        $this->assertSame(200, $result['created']);
+        $this->assertSame(0, $result['created'], 'The import created a process; only Processes may.');
+        $this->assertSame(200, $result['updated']);
         $this->assertSame(200, Process::query()->count());
         $this->assertSame(8, Process::query()->where('is_critical_service', true)->count());
+        $this->assertSame(['open_banking', 'payments'], Process::query()->where('code', 'BCP-001')->value('regulatory_flags'));
+        $this->assertSame(0, Process::query()->where('name', 'like', 'Renamed%')->count());
+        $this->assertSame(0, Process::query()->whereNotNull('parent_process_id')->count());
 
-        // The hierarchy resolved despite the parent appearing before its
-        // children — two passes, so a forward reference is not a failure.
-        $this->assertSame(199, Process::query()->whereNotNull('parent_process_id')->count());
-
-        // Round trip: export writes the columns import reads, in order.
+        // Round trip: export writes the columns import reads, in order, and
+        // re-importing an untouched export changes nothing.
         $exported = app(ProcessCatalogueService::class)->exportRows();
         $this->assertCount(200, $exported);
         $this->assertCount(count(ProcessCatalogueService::HEADERS), $exported[0]);
 
         $reimport = app(ProcessCatalogueService::class)->import($this->workbook($exported));
-        $this->assertSame(0, $reimport['created'], 'The round trip created duplicates instead of updating.');
-        $this->assertSame(200, $reimport['updated']);
+        $this->assertSame(0, $reimport['created']);
+        $this->assertSame(0, $reimport['updated'], 'An untouched export re-imported as changes.');
         $this->assertSame(8, Process::query()->where('is_critical_service', true)->count());
     }
 
@@ -338,9 +361,11 @@ class Phase1GovernanceTest extends TestCase
     {
         // Partial success is the worse failure mode: it leaves a catalogue the
         // customer cannot trust and no way to tell what is missing.
+        $this->feedFromProcesses('BCP-001');
+
         $path = $this->workbook([
             ['BCP-001', 'Fine', '', '', '', '', '', '1', 'no', '', '', ''],
-            ['BCP-002', '', '', '', '', '', '', '1', 'no', '', '', ''],
+            ['BCP-002', 'Not in Processes', '', '', '', '', '', '1', 'no', '', '', ''],
         ]);
 
         try {
@@ -350,7 +375,8 @@ class Phase1GovernanceTest extends TestCase
             $this->assertStringContainsString('nothing has been imported', $e->getMessage());
         }
 
-        $this->assertSame(0, Process::query()->count());
+        $this->assertSame(1, Process::query()->count());
+        $this->assertNull(Process::query()->where('code', 'BCP-001')->value('criticality_tier'));
     }
 
     /** @param list<list<string|null>> $rows */

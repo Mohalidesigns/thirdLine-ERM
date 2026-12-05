@@ -31,6 +31,13 @@ php artisan migrate --force
 echo "==> Sync permission catalog"
 php artisan db:seed --class=RolesAndPermissionsSeeder --force
 
+# The BCMS process catalogue is fed from Processes. Idempotent: the first run
+# gives every BCMS-only process a home in Processes; later runs only reconcile
+# anything the observer missed. A failure here must not stop the deploy half
+# way (set -e): the catalogue catches up on the next run or by hand.
+echo "==> Feed the BCMS process catalogue from Processes"
+php artisan bcms:sync-processes --apply || echo "WARNING: bcms:sync-processes failed; see storage/logs and re-run it by hand."
+
 echo "==> Cache config/routes/views"
 php artisan config:cache
 php artisan route:cache

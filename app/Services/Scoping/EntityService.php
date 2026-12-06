@@ -240,7 +240,7 @@ class EntityService
                 'sub_processes_count' => (int) ($process->sub_processes_count ?? 0),
                 'risks_count' => (int) ($process->risks_count ?? 0),
                 'linked_risks_count' => (int) ($process->risks_count ?? 0),
-                'is_primary' => (bool) ($process->pivot?->is_primary ?? false),
+                'is_primary' => (bool) ($process->pivot->is_primary ?? false),
                 'show_url' => route('risk.processes.show', $process),
             ])
             ->values()

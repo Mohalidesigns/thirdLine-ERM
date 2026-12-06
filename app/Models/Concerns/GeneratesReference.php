@@ -15,11 +15,15 @@ trait GeneratesReference
         $year = now()->year;
         $stem = $withYear ? "{$prefix}-{$year}-" : "{$prefix}-";
 
-        $orgId = TenantContext::organizationId() ?? auth()->user()?->organization_id;
+        // The user's organisation covers a request with no tenant set. With neither,
+        // organizationId() throws: an unscoped number would run across all tenants.
+        $orgId = TenantContext::organizationIdOrNull()
+            ?? auth()->user()->organization_id
+            ?? TenantContext::organizationId();
 
         $last = static::withoutGlobalScopes()
             ->where($column, 'like', $stem.'%')
-            ->when($orgId, fn ($q, $o) => $q->where('organization_id', $o))
+            ->where('organization_id', $orgId)
             ->orderByDesc('id')
             ->value($column);
 

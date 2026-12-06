@@ -26,6 +26,15 @@
 #       rendered "—" into a fatal on real rows. A @property-read X|null docblock
 #       does not override it either. They stay.
 #
+#       CORRECTION 2026-11-28: that is true of `?->` ANYWHERE ELSE, but not on the
+#       LEFT OF `??`. `??` evaluates its left side with isset() semantics, so
+#       `$model->relation->column ?? $fallback` returns the fallback when the
+#       relation is null — no error, no fatal. Verified against real models
+#       (a BusinessProcess with no process group): lazy-loaded, eager-loaded and
+#       under preventLazyLoading, all three return the fallback. PR "main CI
+#       green" removed 80 such `?->` on that basis. A `?->` before a METHOD call,
+#       or outside `??`, is still load-bearing — leave those alone.
+#
 #    3  method.notFound — a scope resolved off a generic Builder. EnforcesNodeScope
 #       calls ->visibleTo() on $record->newQuery() for any model using
 #       ScopedToGraph. Correct at runtime; typing it means naming a concrete
@@ -126,11 +135,6 @@ parameters:
 			count: 1
 			path: app/Grids/Definitions/IssuesGrid.php
 
-		-
-			message: '#^Parameter \#1 \$options of method App\\Grids\\Filter\:\:options\(\) expects array\<string, string\>\|Closure, array\{''Level 0 \- None'', ''Level 1'', ''Level 2'', ''Level 3 \- Board''\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Grids/Definitions/IssuesGrid.php
 
 		-
 			message: '#^Relation ''owner'' is not found in App\\Models\\Issue model\.$#'
@@ -186,11 +190,6 @@ parameters:
 			count: 1
 			path: app/Grids/Definitions/KrisGrid.php
 
-		-
-			message: '#^Parameter \#1 \$options of method App\\Grids\\Filter\:\:options\(\) expects array\<string, string\>\|Closure, array\{1\: ''Regulatory…'', 0\: ''Not reportable''\} given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Grids/Definitions/LossEventsGrid.php
 
 		-
 			message: '#^Relation ''businessUnit'' is not found in App\\Models\\NearMiss model\.$#'
@@ -204,11 +203,6 @@ parameters:
 			count: 1
 			path: app/Grids/Definitions/RiskAssessmentsGrid.php
 
-		-
-			message: '#^Parameter \#1 \$options of method App\\Grids\\Filter\:\:options\(\) expects array\<string, string\>\|Closure, array\<int, non\-falsy\-string\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Grids/Definitions/RisksGrid.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>key" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -372,41 +366,11 @@ parameters:
 			count: 1
 			path: app/Models/AssessmentCampaign.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/AssessmentCampaign.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\AssessmentCampaign\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/AssessmentCampaign.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/BusinessProcess.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\BusinessProcess\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/BusinessProcess.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/BusinessUnit.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\BusinessUnit\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/BusinessUnit.php
 
 		-
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:active\(\)\.$#'
@@ -414,35 +378,10 @@ parameters:
 			count: 1
 			path: app/Models/Connector.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:visibleTo\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/Control.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/Control.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\Control\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/Control.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/ControlTest.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\ControlTest\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/ControlTest.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\DomainEvent\:\:\$aggregate_type\.$#'
@@ -450,29 +389,9 @@ parameters:
 			count: 1
 			path: app/Models/DomainEvent.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/EmergingRisk.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\EmergingRisk\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/EmergingRisk.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/Entity.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\Entity\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/Entity.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -504,41 +423,11 @@ parameters:
 			count: 1
 			path: app/Models/Issue.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:visibleTo\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/Issue.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/Issue.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\Issue\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/Issue.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:visibleTo\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/KeyRiskIndicator.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/KeyRiskIndicator.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\KeyRiskIndicator\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/KeyRiskIndicator.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\LossEvent\:\:\$closed_at\.$#'
@@ -552,23 +441,8 @@ parameters:
 			count: 1
 			path: app/Models/LossEvent.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:visibleTo\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/LossEvent.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/LossEvent.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\LossEvent\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/LossEvent.php
 
 		-
 			message: '#^Method App\\Models\\LossEvent\:\:grossLossNairaSql\(\) should return Illuminate\\Database\\Query\\Expression but returns Illuminate\\Contracts\\Database\\Query\\Expression\.$#'
@@ -594,29 +468,9 @@ parameters:
 			count: 1
 			path: app/Models/MeasureBreach.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/NearMiss.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\NearMiss\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/NearMiss.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/QuantificationScenario.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\QuantificationScenario\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/QuantificationScenario.php
 
 		-
 			message: '#^Parameter \#1 \$num of function exp expects float, string given\.$#'
@@ -624,47 +478,12 @@ parameters:
 			count: 1
 			path: app/Models/QuantificationScenario.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:visibleTo\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/Risk.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/Risk.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\Risk\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/Risk.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/RiskAppetite.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\RiskAppetite\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/RiskAppetite.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/RiskCategory.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\RiskCategory\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/RiskCategory.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -684,17 +503,7 @@ parameters:
 			count: 1
 			path: app/Models/ScoringProfile.php
 
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/TreatmentPlan.php
 
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\TreatmentPlan\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/TreatmentPlan.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
@@ -1793,23 +1602,3 @@ parameters:
 	# neither is fixable from the model — the fix belongs in the traits, and
 	# doing it there would touch all hundred models at once.
 	# ------------------------------------------------------------------
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/Tprm/Engagement.php
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\Tprm\\Engagement\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/Tprm/Engagement.php
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:syncObjectIdentity\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Models/Tprm/ThirdParty.php
-		-
-			message: '#^Call to function method_exists\(\) with class\-string\<static\(App\\Models\\Tprm\\ThirdParty\)\> and ''restored'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: app/Models/Tprm/ThirdParty.php

@@ -30,7 +30,7 @@ class AttachLibraryRisksToEntityRequest extends FormRequest
      */
     public function rules(): array
     {
-        $orgId = (int) ($this->user()?->organization_id ?? TenantContext::organizationId());
+        $orgId = (int) ($this->user()->organization_id ?? TenantContext::organizationId());
 
         return [
             'library_item_ids' => ['required', 'array', 'min:1'],

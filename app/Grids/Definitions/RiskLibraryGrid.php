@@ -66,7 +66,7 @@ class RiskLibraryGrid extends GridDefinition
                 ->using(fn (RiskLibraryItem $item) => str($item->title)->limit(80)),
 
             Column::make('category.name', 'Category')
-                ->using(fn (RiskLibraryItem $item) => $item->category?->name ?? '—'),
+                ->using(fn (RiskLibraryItem $item) => $item->category->name ?? '—'),
 
             Column::make('basel_l1_event_type', 'Basel Event Type')
                 ->sortable()

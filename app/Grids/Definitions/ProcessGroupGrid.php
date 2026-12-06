@@ -70,10 +70,10 @@ class ProcessGroupGrid extends GridDefinition
                 ->using(fn (ProcessGroup $group) => $group->apqc_code ?? '—'),
 
             Column::make('business_unit.name', 'Department')
-                ->using(fn (ProcessGroup $group) => $group->businessUnit?->name ?? 'Enterprise / Cross-Departmental'),
+                ->using(fn (ProcessGroup $group) => $group->businessUnit->name ?? 'Enterprise / Cross-Departmental'),
 
             Column::make('owner.name', 'Owner')
-                ->using(fn (ProcessGroup $group) => $group->owner?->name ?? '—'),
+                ->using(fn (ProcessGroup $group) => $group->owner->name ?? '—'),
 
             Column::make('processes_count', 'Processes')
                 ->sortable()

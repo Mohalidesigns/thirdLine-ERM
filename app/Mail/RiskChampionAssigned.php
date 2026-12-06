@@ -23,7 +23,7 @@ class RiskChampionAssigned extends Mailable
     public function envelope(): Envelope
     {
         $contact = $this->contact;
-        $departmentName = $contact->businessUnit?->name ?? 'Department';
+        $departmentName = $contact->businessUnit->name ?? 'Department';
 
         return new Envelope(
             subject: "{$departmentName}: You have been designated as Risk Champion",
@@ -41,9 +41,9 @@ class RiskChampionAssigned extends Mailable
             view: 'emails.risk-champion-assigned',
             text: 'emails.risk-champion-assigned-text',
             with: [
-                'recipient_name' => (string) ($user?->name ?? 'Risk Champion'),
-                'department' => (string) ($unit?->name ?? 'Department'),
-                'assigned_by' => (string) ($assignedBy?->name ?? 'Risk Management Office'),
+                'recipient_name' => (string) ($user->name ?? 'Risk Champion'),
+                'department' => (string) ($unit->name ?? 'Department'),
+                'assigned_by' => (string) ($assignedBy->name ?? 'Risk Management Office'),
                 'url' => route('risk.kri.my-return', ['department' => $contact->business_unit_id]),
                 'app_name' => (string) config('app.name', 'Vantage ERM'),
             ],

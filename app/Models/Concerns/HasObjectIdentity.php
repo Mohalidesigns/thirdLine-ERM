@@ -38,7 +38,7 @@ trait HasObjectIdentity
 {
     public static function bootHasObjectIdentity(): void
     {
-        static::saved(function (Model $model): void {
+        static::saved(function (self $model): void {
             $model->syncObjectIdentity();
         });
 
@@ -58,7 +58,7 @@ trait HasObjectIdentity
         // above fires before deleted_at is cleared on some paths; syncing again
         // here is idempotent and guarantees the node comes back.
         if (method_exists(static::class, 'restored')) {
-            static::restored(function (Model $model): void {
+            static::restored(function (self $model): void {
                 $model->syncObjectIdentity();
             });
         }
@@ -90,6 +90,8 @@ trait HasObjectIdentity
 
     /**
      * This record's node in the object graph.
+     *
+     * @return HasOne<GraphObject, $this>
      */
     public function object(): HasOne
     {
@@ -106,6 +108,8 @@ trait HasObjectIdentity
      * Present only on tables that carry node_id. Readers should prefer this
      * over entity_id / business_unit_id; those stay for one release as the
      * fallback while the merge review queue is worked through.
+     *
+     * @return BelongsTo<GraphObject, $this>
      */
     public function node(): BelongsTo
     {

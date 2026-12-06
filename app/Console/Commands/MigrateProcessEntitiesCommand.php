@@ -233,7 +233,7 @@ class MigrateProcessEntitiesCommand extends Command
                 foreach ($risks as $risk) {
                     $before = ['entity_id' => $risk->entity_id, 'process_id' => $risk->process_id];
                     $after = [
-                        'entity_id' => $parent?->id ?? $risk->entity_id,
+                        'entity_id' => $parent->id ?? $risk->entity_id,
                         'process_id' => $businessProcess->id,
                     ];
 

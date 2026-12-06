@@ -26,6 +26,7 @@ use App\Services\Sm\SignoffWarnings;
 use App\Support\Kri\KriWorkingCalendar;
 use App\Support\Measures\UnitRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -486,7 +487,7 @@ class ScenarioWorkspacePresenter
     {
         $yesNo = (array) config('sm.yes_no', []);
 
-        $flagLabel = function (?bool $value) use ($yesNo): ?string {
+        $flagLabel = function (?bool $value) use ($yesNo): string {
             // NULL stays NULL: a nullable boolean under the `boolean` cast reads back
             // null, not false (§A1.2), and rendering that as "No" is the exact defect the
             // nullable column exists to prevent.
@@ -625,7 +626,18 @@ class ScenarioWorkspacePresenter
             $query->where('id', '<', $notesBefore);
         }
 
-        return $query->limit(self::NOTES_PAGE)->get()->last()?->id;
+        // The oldest row OF THIS PAGE, chosen in SQL: page by the same ordering in a
+        // derived table, then take its first row in reverse. (MySQL refuses LIMIT
+        // inside an IN subquery; a derived table is fine on MySQL 8 and MariaDB 10.4.)
+        $page = $query->limit(self::NOTES_PAGE)->select(['id', 'created_at'])->toBase();
+
+        $id = DB::query()
+            ->fromSub($page, 'page')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->value('id');
+
+        return $id === null ? null : (int) $id;
     }
 
     /**
@@ -641,8 +653,8 @@ class ScenarioWorkspacePresenter
         return array_map(
             fn (string $kind) => [
                 'value' => $kind,
-                'label' => Note::KIND_LABELS[$kind] ?? (string) Str::of($kind)->replace('_', ' ')->ucfirst(),
-                'hint' => Note::KIND_HINTS[$kind] ?? '',
+                'label' => Note::KIND_LABELS[$kind],
+                'hint' => Note::KIND_HINTS[$kind],
             ],
             Note::KINDS
         );
@@ -890,7 +902,7 @@ class ScenarioWorkspacePresenter
                 // need identity that survives a re-render, and an array index does not.
                 'key' => (string) $line->id,
                 'business_unit_id' => (int) $line->business_unit_id,
-                'label' => (string) ($line->businessUnit?->name ?? '—'),
+                'label' => (string) ($line->businessUnit->name ?? '—'),
                 // Decimal STRING (spec 01 §4.5).
                 'percent' => (string) $line->percent,
             ])
@@ -980,7 +992,7 @@ class ScenarioWorkspacePresenter
     private function scorecard(Scenario $scenario): array
     {
         $scorecard = $scenario->scorecard;
-        $controlNature = $scorecard?->control_nature ?? 'mixed';
+        $controlNature = $scorecard->control_nature ?? 'mixed';
 
         $components = [];
         $existing = $scorecard ? $scorecard->components->keyBy('component_code') : collect();
@@ -988,9 +1000,9 @@ class ScenarioWorkspacePresenter
         $sort = 1;
         foreach (ScorecardComponent::COMPONENTS as $code => $name) {
             $row = $existing->get($code);
-            $eff = $row?->efficiency_level ?? 0;
-            $weight = $row?->weighting_factor ?? 0;
-            $score = $row?->score ?? 0;
+            $eff = $row->efficiency_level ?? 0;
+            $weight = $row->weighting_factor ?? 0;
+            $score = $row->score ?? 0;
             $levelScore = $row ? (string) $row->level_score : '0.00';
             $adjScore = $row ? (string) $row->adjusted_score : '0.00';
             $wtdScore = $row ? (string) $row->weighted_score : '0.0000';
@@ -1245,25 +1257,25 @@ class ScenarioWorkspacePresenter
 
         foreach ($severities as $sev) {
             $cov = $coverages->get($sev);
-            $trans = (float) ($cov?->transferable_amount ?? 0.0);
+            $trans = (float) ($cov->transferable_amount ?? 0.0);
             if ($trans > 0.0) {
                 $isUninsured = false;
             }
 
             $coverageRows[$sev] = [
-                'transferable_amount' => (string) ($cov?->transferable_amount ?? '0.00'),
-                'deductible_local' => (string) ($cov?->deductible_local ?? '0.00'),
-                'limit_local' => (string) ($cov?->limit_local ?? '0.00'),
-                'deductible_group' => (string) ($cov?->deductible_group ?? '0.00'),
-                'limit_group' => (string) ($cov?->limit_group ?? '0.00'),
-                'recovery_rate' => (string) ($cov?->recovery_rate ?? '1.0000'),
-                'probability_of_cover' => (string) ($cov?->probability_of_cover ?? '1.0000'),
-                'insurer_default_haircut' => (string) ($cov?->insurer_default_haircut ?? '0.0000'),
-                'residual_amount' => (string) ($cov?->residual_amount ?? '0.00'),
-                'total_haircut' => (string) ($cov?->total_haircut ?? '0.0000'),
-                'haircut_impact' => (string) ($cov?->haircut_impact ?? '0.00'),
-                'gross_impact' => (string) ($cov?->gross_impact ?? '0.00'),
-                'net_impact' => (string) ($cov?->net_impact ?? '0.00'),
+                'transferable_amount' => (string) ($cov->transferable_amount ?? '0.00'),
+                'deductible_local' => (string) ($cov->deductible_local ?? '0.00'),
+                'limit_local' => (string) ($cov->limit_local ?? '0.00'),
+                'deductible_group' => (string) ($cov->deductible_group ?? '0.00'),
+                'limit_group' => (string) ($cov->limit_group ?? '0.00'),
+                'recovery_rate' => (string) ($cov->recovery_rate ?? '1.0000'),
+                'probability_of_cover' => (string) ($cov->probability_of_cover ?? '1.0000'),
+                'insurer_default_haircut' => (string) ($cov->insurer_default_haircut ?? '0.0000'),
+                'residual_amount' => (string) ($cov->residual_amount ?? '0.00'),
+                'total_haircut' => (string) ($cov->total_haircut ?? '0.0000'),
+                'haircut_impact' => (string) ($cov->haircut_impact ?? '0.00'),
+                'gross_impact' => (string) ($cov->gross_impact ?? '0.00'),
+                'net_impact' => (string) ($cov->net_impact ?? '0.00'),
             ];
         }
 
@@ -1460,12 +1472,12 @@ class ScenarioWorkspacePresenter
             'quantitative' => [
                 'frequency_lambda' => $lambda > 0.0 ? number_format($lambda, 4) : '—',
                 'recurrence_interval_years' => $interval !== null ? number_format($interval, 4) : '—',
-                'typical_gross' => $coverages->get('typical')?->gross_impact ?? '0.00',
-                'serious_gross' => $coverages->get('serious')?->gross_impact ?? '0.00',
-                'extreme_gross' => $coverages->get('extreme')?->gross_impact ?? '0.00',
-                'typical_net' => $coverages->get('typical')?->net_impact ?? '0.00',
-                'serious_net' => $coverages->get('serious')?->net_impact ?? '0.00',
-                'extreme_net' => $coverages->get('extreme')?->net_impact ?? '0.00',
+                'typical_gross' => $coverages->get('typical')->gross_impact ?? '0.00',
+                'serious_gross' => $coverages->get('serious')->gross_impact ?? '0.00',
+                'extreme_gross' => $coverages->get('extreme')->gross_impact ?? '0.00',
+                'typical_net' => $coverages->get('typical')->net_impact ?? '0.00',
+                'serious_net' => $coverages->get('serious')->net_impact ?? '0.00',
+                'extreme_net' => $coverages->get('extreme')->net_impact ?? '0.00',
             ],
             'urls' => [
                 'workspace' => route('scenario.show', ['scenario' => $scenario, 'tab' => 'variants']),

@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Workflow;
 
+use App\Services\Workflow\WorkflowEngine;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ActOnTaskRequest extends FormRequest
 {
@@ -15,7 +17,7 @@ class ActOnTaskRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'outcome' => ['required', 'string', 'max:30'],
+            'outcome' => ['required', 'string', Rule::in(WorkflowEngine::OUTCOMES)],
             'comments' => ['nullable', 'string', 'max:3000'],
         ];
     }

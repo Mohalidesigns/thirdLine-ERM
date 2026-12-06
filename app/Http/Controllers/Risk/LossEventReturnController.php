@@ -5,7 +5,6 @@ namespace App\Services\LossEvents;
 namespace App\Http\Controllers\Risk;
 
 use App\Http\Controllers\Controller;
-use App\Models\BusinessUnit;
 use App\Models\KriDepartmentContact;
 use App\Models\LossEventReturn;
 use App\Services\LossEvents\LossEventReturnService;
@@ -107,7 +106,7 @@ class LossEventReturnController extends Controller
 
         $this->returns->submit($return, $user, $validated['has_loss'], $validated['comment'] ?? null);
 
-        $unitName = $return->businessUnit?->name ?? 'Department';
+        $unitName = $return->businessUnit->name ?? 'Department';
         $statusMsg = $validated['has_loss']
             ? "Monthly loss return submitted for {$unitName} with loss event(s) recorded."
             : "Nil return ('no loss was recorded') submitted successfully for {$unitName}.";

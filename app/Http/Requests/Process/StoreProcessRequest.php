@@ -22,7 +22,7 @@ class StoreProcessRequest extends FormRequest
      */
     public function rules(): array
     {
-        $orgId = (int) ($this->user()?->organization_id ?? TenantContext::organizationId());
+        $orgId = (int) ($this->user()->organization_id ?? TenantContext::organizationId());
         $isSubProcess = $this->input('level') === 'sub_process';
 
         return [

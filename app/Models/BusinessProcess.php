@@ -62,6 +62,7 @@ class BusinessProcess extends Model
         return $this->belongsTo(Organization::class);
     }
 
+    /** @return BelongsTo<BusinessUnit, $this> */
     public function businessUnit(): BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class);
@@ -73,11 +74,13 @@ class BusinessProcess extends Model
         return $this->belongsTo(ProcessGroup::class, 'process_group_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return HasMany<Risk, $this> */
     public function risks(): HasMany
     {
         return $this->hasMany(Risk::class, 'process_id');
@@ -103,12 +106,15 @@ class BusinessProcess extends Model
      * Sub-Process columns (C and D). A NULL parent is a top-level process,
      * which is every row that existed before that migration — nothing about
      * the risk register's use of this table changes.
+     *
+     * @return BelongsTo<self, $this>
      */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');
     }
 
+    /** @return HasMany<self, $this> */
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id')->orderBy('name');

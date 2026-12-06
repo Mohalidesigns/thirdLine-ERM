@@ -34,7 +34,7 @@ class ScenarioVariantService
                     'organization_id' => $scenario->organization_id,
                     'sm_scenario_id' => $scenario->id,
                     'tier' => $tier,
-                    'name' => ScenarioVariant::DEFAULT_TIER_NAMES[$tier] ?? 'Tier '.($index + 1),
+                    'name' => ScenarioVariant::DEFAULT_TIER_NAMES[$tier],
                     'narrative' => null,
                     'is_cumulative' => $tier !== ScenarioVariant::TIER_1,
                     'triggers' => [],
@@ -104,7 +104,6 @@ class ScenarioVariantService
                             ScenarioVariant::TIER_1 => 1,
                             ScenarioVariant::TIER_2 => 2,
                             ScenarioVariant::TIER_3 => 3,
-                            default => 1,
                         },
                     ]
                 );

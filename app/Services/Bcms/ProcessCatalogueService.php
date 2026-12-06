@@ -2,11 +2,7 @@
 
 namespace App\Services\Bcms;
 
-use App\Enums\Bcms\IsoClauseRef;
 use App\Models\Bcms\Process;
-use App\Models\BusinessProcess;
-use App\Models\BusinessUnit;
-use App\Models\User;
 use App\Services\SpreadsheetReader;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +22,13 @@ use Illuminate\Support\Facades\DB;
  * reads, in the same order and with the same header text, because the realistic
  * workflow is export → edit in Excel → re-import. A round trip that drops a
  * column silently deletes whatever was in it.
+ *
+ * THE IMPORT UPDATES, IT NEVER CREATES. The catalogue is fed from Processes
+ * (`ProcessFeedService`): a process is created, named, owned and grouped
+ * there. A row's code must already be in the catalogue, and only the columns
+ * BCMS owns are read — category, tier, critical service and its
+ * justification, regulatory flags. The identity columns are still exported so
+ * the file reads on its own, and are ignored on the way back in.
  *
  * `is_critical_service` NEEDS A JUSTIFICATION AND THE IMPORTER ENFORCES IT. It
  * is the BOFIA/NDIC resolution-planning designation, not a convenience flag; a
@@ -58,10 +61,8 @@ class ProcessCatalogueService
     {
         $raw = $this->reader->dataRows($path);
 
-        $units = BusinessUnit::query()->pluck('id', 'code');
-        $users = User::query()->pluck('id', 'email');
-        $sourceProcesses = BusinessProcess::query()->pluck('id', 'code');
-        $existing = Process::query()->pluck('id', 'code');
+        $existing = Process::query()->pluck('id', 'code')
+            ->mapWithKeys(fn ($id, $code) => [strtoupper((string) $code) => $id]);
 
         $rows = [];
         $errors = [];
@@ -79,14 +80,15 @@ class ProcessCatalogueService
                 continue;
             }
 
-            $rowErrors = $this->validateRow($row, $rowNumber, $units, $users, $sourceProcesses, $seen);
+            $rowErrors = $this->validateRow($row, $rowNumber, $existing, $seen);
 
             $seen[strtoupper((string) $row['code'])] = true;
 
             $rows[] = $row + [
                 '_row' => $rowNumber,
                 '_valid' => $rowErrors === [],
-                '_action' => isset($existing[$row['code']]) ? 'update' : 'create',
+                '_action' => 'update',
+                '_id' => $existing[strtoupper((string) $row['code'])] ?? null,
             ];
 
             $errors = array_merge($errors, $rowErrors);
@@ -121,49 +123,33 @@ class ProcessCatalogueService
             ));
         }
 
-        $units = BusinessUnit::query()->pluck('id', 'code');
-        $users = User::query()->pluck('id', 'email');
-        $sourceProcesses = BusinessProcess::query()->pluck('id', 'code');
-
-        $created = 0;
         $updated = 0;
 
-        DB::transaction(function () use ($preview, $units, $users, $sourceProcesses, $userId, &$created, &$updated) {
-            // Two passes, because a parent may appear below its child in the
-            // file and a single pass would fail on a forward reference — which
-            // reads to a customer as "the importer cannot handle a hierarchy".
-            foreach ($preview['rows'] as $row) {
-                $process = Process::query()->updateOrCreate(
-                    ['code' => $row['code']],
-                    [
-                        'name' => $row['name'],
-                        'description' => $row['description'],
-                        'business_unit_id' => $units[$row['business_unit_code']] ?? null,
-                        'owner_id' => $users[$row['owner_email']] ?? null,
-                        'business_process_id' => $sourceProcesses[$row['linked_business_process_code']] ?? null,
-                        'category' => $row['category'],
-                        'criticality_tier' => $row['criticality_tier'],
-                        'is_critical_service' => $row['is_critical_service'],
-                        'critical_service_justification' => $row['critical_service_justification'],
-                        'regulatory_flags' => $row['regulatory_flags'],
-                        'status' => 'active',
-                        'iso_clause_ref' => IsoClauseRef::Iso22301_8_2_2->value,
-                        'updated_by' => $userId ?? auth()->id(),
-                    ]
-                );
-
-                $process->wasRecentlyCreated ? $created++ : $updated++;
-            }
+        DB::transaction(function () use ($preview, $userId, &$updated) {
+            $processes = Process::query()->whereIn('id', array_column($preview['rows'], '_id'))->get()->keyBy('id');
 
             foreach ($preview['rows'] as $row) {
-                if (blank($row['parent_process_code'])) {
-                    continue;
+                $process = $processes->get($row['_id']) ?? throw new \RuntimeException("Process {$row['code']} vanished during the import.");
+
+                $process->fill([
+                    'category' => $row['category'],
+                    'criticality_tier' => $row['criticality_tier'],
+                    'is_critical_service' => $row['is_critical_service'],
+                    'critical_service_justification' => $row['critical_service_justification'],
+                    'regulatory_flags' => $row['regulatory_flags'],
+                ]);
+
+                if ($process->isDirty()) {
+                    $process->updated_by = $userId ?? auth()->id();
+                    $process->save();
+                    $updated++;
                 }
-
-                $parentId = Process::query()->where('code', $row['parent_process_code'])->value('id');
-                Process::query()->where('code', $row['code'])->update(['parent_process_id' => $parentId]);
             }
         });
+
+        // `created` stays in the shape for the controller's message; the
+        // catalogue gains rows only from Processes.
+        $created = 0;
 
         return ['created' => $created, 'updated' => $updated];
     }
@@ -241,7 +227,7 @@ class ProcessCatalogueService
      * @param  array<string, bool>  $seen
      * @return list<array{row:int, column:string, message:string}>
      */
-    private function validateRow(array $row, int $rowNumber, Collection $units, Collection $users, Collection $sourceProcesses, array $seen): array
+    private function validateRow(array $row, int $rowNumber, Collection $existing, array $seen): array
     {
         $errors = [];
 
@@ -253,22 +239,9 @@ class ProcessCatalogueService
             $add('Code', 'A process needs a code.');
         } elseif (isset($seen[strtoupper((string) $row['code'])])) {
             $add('Code', "'{$row['code']}' appears more than once in this file.");
-        }
-
-        if (blank($row['name'])) {
-            $add('Name', 'A process needs a name.');
-        }
-
-        if (filled($row['business_unit_code']) && ! $units->has($row['business_unit_code'])) {
-            $add('Business unit code', "No business unit with code '{$row['business_unit_code']}'.");
-        }
-
-        if (filled($row['owner_email']) && ! $users->has($row['owner_email'])) {
-            $add('Owner email', "No active user with the email '{$row['owner_email']}'.");
-        }
-
-        if (filled($row['linked_business_process_code']) && ! $sourceProcesses->has($row['linked_business_process_code'])) {
-            $add('Linked business process code', "No entry in the organisation's process catalogue with code '{$row['linked_business_process_code']}'.");
+        } elseif (! $existing->has(strtoupper((string) $row['code']))) {
+            $add('Code', "No process with code '{$row['code']}' in the catalogue. Processes are created and grouped "
+                .'in Processes, and appear here on their own; add it there first.');
         }
 
         if ($row['criticality_tier'] !== null && ($row['criticality_tier'] < 1 || $row['criticality_tier'] > 4)) {
@@ -283,10 +256,6 @@ class ProcessCatalogueService
                 'A process flagged as a critical service needs a justification — this is the BOFIA/NDIC '
                 .'resolution-planning register, not a convenience flag.'
             );
-        }
-
-        if (filled($row['parent_process_code']) && strtoupper((string) $row['parent_process_code']) === strtoupper((string) $row['code'])) {
-            $add('Parent process code', 'A process cannot be its own parent.');
         }
 
         return $errors;

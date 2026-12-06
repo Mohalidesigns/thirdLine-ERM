@@ -25,9 +25,14 @@ const TIER_STYLE = {
  * customer reconciling by hand; this one validates every row, reports what is
  * wrong with a spreadsheet row number they can find in Excel, and writes nothing
  * until the file is clean.
+ *
+ * FED FROM PROCESSES. Every row mirrors a process or sub-process in Processes,
+ * where processes are created, named and grouped; this screen adds the BCM view
+ * of them (tier, critical service, RACI) and has no create of its own. The
+ * import updates only those BCMS columns.
  */
 export default function Index({
-    processes, filters = {}, gaps, business_units: units = [], source_processes: sources = [],
+    processes, filters = {}, gaps, business_units: units = [], process_groups: groups = [],
     users = [], raci_roles: raciRoles = [], columns = [], can = {},
 }) {
     const { props } = usePage();
@@ -52,9 +57,12 @@ export default function Index({
 
             <PageHeader
                 title="Process catalogue"
-                subtitle="The prioritised activities the BCMS protects. Everything downstream — the BIA, the calendar, the plans — binds to this list."
+                subtitle="The prioritised activities the BCMS protects, fed from Processes. Everything downstream — the BIA, the calendar, the plans — binds to this list."
                 actions={
                     <div className="flex gap-2">
+                        {can.manage_processes && (
+                            <a href={tryRoute('risk.processes.index')} className="btn-secondary text-sm">Manage in Processes</a>
+                        )}
                         <a href={tryRoute('bcms.processes.export')} className="btn-secondary text-sm">Export</a>
                         {can.manage && (
                             <button type="button" className="btn-secondary text-sm" onClick={() => setShowImport((v) => !v)}>
@@ -67,10 +75,12 @@ export default function Index({
 
             {showImport && can.manage && (
                 <div className="mb-6 rounded-lg border border-gray-200 bg-white p-6">
-                    <h2 className="text-sm font-semibold text-gray-900">Import from a spreadsheet</h2>
+                    <h2 className="text-sm font-semibold text-gray-900">Update from a spreadsheet</h2>
                     <p className="form-hint">
-                        Columns, in this order: {columns.join(' · ')}. Check the file first — nothing is written
-                        until every row passes.
+                        Columns, in this order: {columns.join(' · ')}. Start from an export. Each code must already
+                        be in the catalogue — processes are added and grouped in Processes — and only the BCMS
+                        columns are read: category, tier, critical service, its justification and regulatory flags.
+                        Check the file first — nothing is written until every row passes.
                     </p>
                     <input
                         type="file"
@@ -137,6 +147,13 @@ export default function Index({
                         </select>
                     </div>
                     <div className="filter-group min-w-[170px]">
+                        <label className="filter-label">Process group</label>
+                        <select aria-label="Process group" className="filter-select" value={filters.group ?? ''} onChange={(e) => filter('group', e.target.value)}>
+                            <option value="">Any process group</option>
+                            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </select>
+                    </div>
+                    <div className="filter-group min-w-[170px]">
                         <label className="filter-label">Critical services</label>
                         <select aria-label="Critical services" className="filter-select" value={filters.critical ?? ''} onChange={(e) => filter('critical', e.target.value)}>
                             <option value="">All processes</option>
@@ -168,6 +185,7 @@ export default function Index({
                             <tr>
                                 <th>Code</th>
                                 <th>Process</th>
+                                <th>Process group</th>
                                 <th>Business unit</th>
                                 <th>Tier</th>
                                 <th>Owner</th>
@@ -176,12 +194,12 @@ export default function Index({
                         </thead>
                         <tbody>
                             {rows.length === 0 && (
-                                <tr><td colSpan={6} className="text-center py-12">
+                                <tr><td colSpan={7} className="text-center py-12">
                                     <div className="text-gray-400">
                                         <p className="text-sm font-medium">No processes match</p>
                                         <p className="text-xs mt-1">
-                                            The catalogue is where every later phase binds, so it is the first thing to
-                                            populate — by hand or from a spreadsheet.
+                                            The catalogue is fed from Processes: add processes and sub-processes there and
+                                            they appear here, ready for tiering and the BIA.
                                         </p>
                                     </div>
                                 </td></tr>
@@ -193,7 +211,18 @@ export default function Index({
                                     <tr key={p.id}>
                                         <td className="cell-id">{p.code}</td>
                                         <td>
-                                            <span className="cell-title">{p.name}</span>
+                                            {p.linked && can.manage_processes ? (
+                                                <a href={tryRoute('risk.processes.show', p.source_id)} className="cell-title hover:underline">{p.name}</a>
+                                            ) : <span className="cell-title">{p.name}</span>}
+                                            {p.status === 'retired' && (
+                                                <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600">retired</span>
+                                            )}
+                                            {!p.linked && (
+                                                <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800"
+                                                    title="Not yet linked to Processes. The next catalogue sync links it or creates it there.">
+                                                    not in Processes
+                                                </span>
+                                            )}
                                             {p.is_critical_service && (
                                                 <span className="ml-2 rounded bg-purple-50 px-1.5 py-0.5 text-[11px] text-purple-800"
                                                     title={p.critical_service_justification ?? undefined}>
@@ -202,6 +231,7 @@ export default function Index({
                                             )}
                                             {p.parent && <p className="cell-subtitle">under {p.parent}</p>}
                                         </td>
+                                        <td className="cell-muted">{p.group ?? '—'}</td>
                                         <td className="cell-muted">{p.unit ?? '—'}</td>
                                         <td>
                                             {p.tier ? (

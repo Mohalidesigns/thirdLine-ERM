@@ -490,11 +490,12 @@ class BcmsDemoSeeder extends Seeder
     }
 
     /**
-     * The BCM overlay on the org's existing process catalogue.
+     * The BCM overlay on the org's process catalogue.
      *
-     * Every row links to a `business_processes` row where one exists — that is
-     * the reuse rule of ADR 0001 made visible in the demo rather than only
-     * stated in a document.
+     * The catalogue is FED FROM Processes (ADR 0030): each demo process is
+     * created in Processes — under the org's own process where the definition
+     * names one, as a sub-process of it — and the feed puts it in the BCMS
+     * catalogue. This seeder then writes only the BCM fields.
      */
     private function seedProcesses(): void
     {
@@ -505,13 +506,24 @@ class BcmsDemoSeeder extends Seeder
                 ? null
                 : BusinessProcess::query()->where('code', $sourceCode)->first();
 
-            Process::query()->updateOrCreate(
+            $own = BusinessProcess::query()->firstOrCreate(
                 ['code' => $code],
                 [
+                    'organization_id' => TenantContext::organizationIdOrNull(),
                     'name' => $name,
-                    'business_process_id' => $source?->id,
+                    'parent_id' => $source !== null && $source->parent_id === null ? $source->id : null,
+                    'process_group_id' => $source?->process_group_id,
                     'business_unit_id' => $source?->business_unit_id,
                     'owner_id' => $source?->owner_id,
+                    'is_active' => true,
+                ]
+            );
+
+            // Found through its source, not its code: the feed suffixes a
+            // code another catalogue row already holds (ADR 0030 §5).
+            Process::query()->updateOrCreate(
+                ['business_process_id' => $own->getKey()],
+                [
                     // A tier is normally written by the BIA approval path. It
                     // is seeded here so the demo has a populated register on
                     // day one, and every row is overwritten the first time a
@@ -538,6 +550,9 @@ class BcmsDemoSeeder extends Seeder
      * are spread across the active users. Without this a campaign distributes
      * fifty assessments and asks five people, which is exactly the failure
      * `distribute()` reports rather than hides.
+     *
+     * The owner is a Processes column (ADR 0030): it is written on the source
+     * and the feed mirrors it, or the next sync would take it away again.
      */
     private function assignProcessOwners(): void
     {
@@ -550,7 +565,12 @@ class BcmsDemoSeeder extends Seeder
         $unowned = Process::query()->whereNull('owner_id')->orderBy('code')->get();
 
         foreach ($unowned as $index => $process) {
-            $process->update(['owner_id' => $users[$index % $users->count()]->id]);
+            $ownerId = $users[$index % $users->count()]->id;
+            $source = $process->businessProcess;
+
+            $source !== null
+                ? $source->update(['owner_id' => $ownerId])
+                : $process->update(['owner_id' => $ownerId]);
         }
     }
 
@@ -1241,14 +1261,14 @@ class BcmsDemoSeeder extends Seeder
                 continue;
             }
 
-            // Only where none is set. A process linked to the organisation's own
-            // catalogue already inherited that catalogue's unit, and overwriting
-            // it here would make the BCMS overlay disagree with the register it
-            // overlays (ADR 0001).
-            Process::query()
-                ->where('code', $processCode)
-                ->whereNull('business_unit_id')
-                ->update(['business_unit_id' => $unit->getKey()]);
+            // Only where none is set, and on the Processes record: the unit is
+            // a mirrored column (ADR 0030), so the feed carries it across and
+            // the catalogue's audit log records the change.
+            $source = Process::query()->where('code', $processCode)->first()?->businessProcess;
+
+            if ($source !== null && $source->business_unit_id === null) {
+                $source->update(['business_unit_id' => $unit->getKey()]);
+            }
         }
     }
 

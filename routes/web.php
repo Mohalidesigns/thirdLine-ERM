@@ -2453,8 +2453,6 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
             ->middleware('permission:bcms.process.manage')->name('processes.import');
         Route::get('processes/export', [BcmsProcessController::class, 'export'])
             ->middleware('permission:bcms.process.view')->name('processes.export');
-        Route::post('processes', [BcmsProcessController::class, 'store'])
-            ->middleware('permission:bcms.process.manage')->name('processes.store');
         Route::put('processes/{process}', [BcmsProcessController::class, 'update'])
             ->middleware('permission:bcms.process.manage')->name('processes.update');
         Route::post('processes/{process}/raci', [BcmsProcessController::class, 'assignRaci'])

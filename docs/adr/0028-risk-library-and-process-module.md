@@ -392,3 +392,5 @@ Written through `App\Services\AuditTrailService::record()`:
 - Every risk instance in `risks` and `rcsa_register_risks` can trace back to a versioned, immutable `risk_library_item_versions` snapshot and a hash-chained `risk_audit_trail` entry, satisfying ISO 31000 §6.4.2, §6.4.3, §6.7, COSO ERM Principle 14, and Basel II/III OPE25.
 - RCSA v2 and BCMS suffer zero breaking changes because `business_processes.parent_id = NULL` remains strictly Level-2 Processes and `bcms_processes` remains untouched.
 - `TenancyIsolationTest`, `RouteAuthorizationTest`, `PermissionCatalogCoversRoutesTest`, `NoSelfUpdatingTimestampColumnsTest`, and `NoFabricatedNumbersTest` guard every phase automatically.
+
+> **Amended by ADR 0030 (2026-12-05):** the BCMS process catalogue is now fed from `business_processes`. Processes still never writes a BCM judgement (tier, critical service), but its identity columns are mirrored into `bcms_processes`.

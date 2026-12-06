@@ -122,6 +122,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The BCMS process catalogue is fed from Processes (every write path).
+        \App\Models\BusinessProcess::observe(\App\Observers\BusinessProcessBcmsFeedObserver::class);
+
         $this->assertDebugModeIsOff();
         $this->assertSessionCookieIsHardened();
 

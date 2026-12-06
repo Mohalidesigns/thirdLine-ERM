@@ -110,6 +110,53 @@ class ProcessService
     }
 
     /**
+     * The catalogue row with this name in this placement, created if there is none.
+     *
+     * A top-level name is matched within its business unit or among the shared
+     * processes (no unit), the same set the RCSA panel offers; a sub-process name
+     * is matched under its parent. Inactive rows do not match.
+     *
+     * @param  array{name: string, business_unit_id?: ?int, parent_id?: ?int}  $data
+     * @return array{process: BusinessProcess, created: bool}
+     */
+    public function firstOrCreateNamed(array $data, User $actor): array
+    {
+        $orgId = (int) ($actor->organization_id ?? TenantContext::organizationId());
+        $parentId = ! empty($data['parent_id']) ? (int) $data['parent_id'] : null;
+        $unitId = ! empty($data['business_unit_id']) ? (int) $data['business_unit_id'] : null;
+        $name = trim((string) $data['name']);
+
+        $existing = BusinessProcess::query()
+            ->where('organization_id', $orgId)
+            ->where('is_active', true)
+            ->where('name', $name)
+            ->when(
+                $parentId !== null,
+                static fn ($q) => $q->where('parent_id', $parentId),
+                static fn ($q) => $q->whereNull('parent_id')->where(
+                    static fn ($unit) => $unit->where('business_unit_id', $unitId)->orWhereNull('business_unit_id')
+                ),
+            )
+            // The unit's own row before a shared one of the same name.
+            ->orderByDesc('business_unit_id')
+            ->first();
+
+        if ($existing !== null) {
+            return ['process' => $existing, 'created' => false];
+        }
+
+        $process = $this->create([
+            'level' => $parentId !== null ? 'sub_process' : 'process',
+            'parent_id' => $parentId,
+            // A sub-process takes its parent's unit.
+            'business_unit_id' => $parentId !== null ? '' : $unitId,
+            'name' => $name,
+        ], $actor);
+
+        return ['process' => $process, 'created' => true];
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function update(BusinessProcess $process, array $data, User $actor): BusinessProcess

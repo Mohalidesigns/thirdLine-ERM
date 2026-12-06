@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Risk;
 
 use App\Grids\GridRegistry;
 use App\Http\Controllers\Concerns\PersistsConfiguredAttributes;
+use App\Http\Controllers\Concerns\ReturnsToProcess;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Process\StoreProcessRequest;
 use App\Http\Requests\Scoping\AttachLibraryRisksToEntityRequest;
@@ -35,6 +36,7 @@ use ThirdLine\Platform\Tenancy\TenantContext;
 class ScopingController extends Controller
 {
     use PersistsConfiguredAttributes;
+    use ReturnsToProcess;
 
     public function __construct(
         private readonly EntityService $entities,
@@ -227,8 +229,8 @@ class ScopingController extends Controller
             return response()->json(['attached_count' => $count, 'message' => $message], 201);
         }
 
-        return redirect()
-            ->route('risk.scoping.show', ['scoping' => $scoping, 'tab' => 'processes'])
+        return ($this->processRedirect($request, 'entities')
+            ?? redirect()->route('risk.scoping.show', ['scoping' => $scoping, 'tab' => 'processes']))
             ->with('success', $message);
     }
 

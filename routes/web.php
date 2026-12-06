@@ -619,6 +619,8 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:process.update')->name('risk.processes.edit');
     Route::match(['put', 'patch'], 'processes/{process}', [ProcessController::class, 'update'])
         ->middleware('permission:process.update')->name('risk.processes.update');
+    Route::post('processes/{process}/risks/attach-from-library', [ProcessController::class, 'attachLibraryRisks'])
+        ->middleware('permission:risk.create')->name('risk.processes.attach-library-risks');
     Route::post('processes/{process}/toggle-active', [ProcessController::class, 'toggleActive'])
         ->middleware('permission:process.update')->name('risk.processes.toggle-active');
 

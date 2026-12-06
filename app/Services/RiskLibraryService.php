@@ -445,6 +445,38 @@ class RiskLibraryService
     }
 
     /**
+     * Instantiate library items onto one process, optionally at one entity.
+     *
+     * Skips an item already on the process at that entity. With no entity the
+     * process alone is the target (the bulk-apply `processes` rule), so an item
+     * on the process anywhere counts as already there.
+     *
+     * @param  list<int>  $libraryItemIds
+     * @return array{created_count: int, skipped_count: int, created_ids: list<int>}
+     */
+    public function attachManyToProcess(
+        BusinessProcess $process,
+        array $libraryItemIds,
+        ?int $entityId,
+        ?int $ownerId,
+        User $actor
+    ): array {
+        if ($entityId === null) {
+            return $this->bulkApply($libraryItemIds, 'processes', [], [(int) $process->id], $ownerId, $actor);
+        }
+
+        $entity = Entity::query()
+            ->where('organization_id', $process->organization_id)
+            ->findOrFail($entityId);
+
+        return $this->attachManyToEntity($entity, $libraryItemIds, [
+            'process_id' => (int) $process->id,
+            'risk_owner_id' => $ownerId,
+            'business_unit_id' => $process->business_unit_id !== null ? (int) $process->business_unit_id : null,
+        ], $actor);
+    }
+
+    /**
      * Dry-run preview for Bulk Apply (1..N active items x 1..N entities or processes).
      *
      * @param  list<int>  $libraryItemIds

@@ -326,6 +326,16 @@ class RcsaImportNormaliser
             }
         ));
 
+        // A process with no business unit is shared across the bank, and the
+        // universe screen offers it to every unit — so a row exported from there
+        // has to come back. The unit's own process wins over a shared namesake.
+        if ($narrowed === [] && $parentId === null) {
+            $narrowed = array_values(array_filter(
+                $candidates,
+                fn (array $process) => $process['parent_id'] === null && $process['business_unit_id'] === null
+            ));
+        }
+
         if (count($narrowed) === 1) {
             return [$narrowed[0]['id'], null];
         }

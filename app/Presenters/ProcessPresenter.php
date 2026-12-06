@@ -5,15 +5,20 @@ namespace App\Presenters;
 use App\Grids\GridRegistry;
 use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use App\Models\Control;
 use App\Models\Entity;
 use App\Models\Organization;
 use App\Models\ProcessGroup;
+use App\Models\Rcsa\RcsaRegisterRisk;
 use App\Models\Risk;
 use App\Models\RiskAuditTrail;
+use App\Models\RiskLibraryItem;
 use App\Models\User;
 use App\Policies\EntityPolicy;
+use App\Support\Rcsa\RcsaScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 use ThirdLine\Platform\Tenancy\TenantContext;
 
 /**
@@ -314,6 +319,8 @@ class ProcessPresenter
         // same rule their own index pages and route bindings apply. Counts stay
         // process-wide; rows do not.
         $canViewRisks = $user->can('risk.view');
+        $canViewControls = $user->can('control.view');
+        $isActive = (bool) $process->is_active;
         $riskTotal = $process->risks()->count();
         $visibleRisks = $canViewRisks
             ? $process->risks()
@@ -324,6 +331,9 @@ class ProcessPresenter
                     'category:id,name',
                     'libraryItem:id,code,status',
                 ])
+                ->when($canViewControls, static fn ($q) => $q->with([
+                    'controls' => static fn ($c) => $c->visibleTo($user)->orderBy('control_code'),
+                ]))
                 ->orderBy('risk_code')
                 ->limit(self::LINKED_ROW_LIMIT)
                 ->get()
@@ -388,6 +398,7 @@ class ProcessPresenter
                 'is_primary' => (bool) ($entity->pivot->is_primary ?? false),
                 'url' => route('risk.scoping.show', $entity),
             ])->values()->all(),
+            'rcsaRisks' => $this->rcsaRisks($process, $user),
             'risks' => $visibleRisks->map(static fn (Risk $risk) => [
                 'id' => $risk->id,
                 'risk_code' => $risk->risk_code,
@@ -399,7 +410,22 @@ class ProcessPresenter
                 'status' => $risk->status,
                 'library_code' => $risk->libraryItem?->code,
                 'url' => route('risk.register.show', $risk),
+                // Null, not []: "you may not see controls" is not "there are none".
+                'controls' => $canViewControls
+                    ? $risk->controls->map(static fn (Control $control) => [
+                        'id' => $control->id,
+                        'control_code' => $control->control_code,
+                        'name' => $control->name,
+                        'control_type' => $control->control_type,
+                        'is_key_control' => (bool) data_get($control, 'pivot.is_key_control'),
+                        'status' => $control->status,
+                        'url' => route('risk.controls.show', $control),
+                    ])->values()->all()
+                    : null,
             ])->values()->all(),
+            // Loaded when a panel opens, not with the page.
+            'attachableControls' => Inertia::optional(fn () => $this->attachableControls($process, $user)),
+            'attachableEntities' => Inertia::optional(fn () => $this->attachableEntities($process, $user)),
             'linkedCounts' => [
                 'risks' => $riskTotal,
                 'risks_hidden' => max(0, $riskTotal - $visibleRisks->count()),
@@ -417,8 +443,110 @@ class ProcessPresenter
             'can' => [
                 'update' => $user->can('update', $process),
                 'createSubProcess' => $process->parent_id === null && $user->can('create', BusinessProcess::class),
+                'addRisk' => $isActive && $canViewRisks && $user->can('create', Risk::class),
+                'addFromLibrary' => $isActive
+                    && $canViewRisks
+                    && $user->can('create', Risk::class)
+                    && $user->can('viewAny', RiskLibraryItem::class),
+                // Rows are already reach-limited, so the permission is all that is left to ask.
+                'mapControl' => $canViewControls && $user->can('risk.edit'),
+                'createControl' => $canViewControls && $user->can('create', Control::class),
+                'attachEntity' => $isActive && $user->can('entity.view') && $user->can('update', $process),
             ],
         ];
+    }
+
+    /**
+     * RCSA universe risks placed on this process or sub-process.
+     *
+     * Null when the reader has no business seeing them (module off, or no
+     * permission) — distinct from an empty list.
+     *
+     * @return array{total: int, rows: list<array<string, mixed>>}|null
+     */
+    private function rcsaRisks(BusinessProcess $process, User $user): ?array
+    {
+        if (! filter_var(config('features.rcsa_v2', false), FILTER_VALIDATE_BOOLEAN)
+            || ! $user->can('viewAny', RcsaRegisterRisk::class)) {
+            return null;
+        }
+
+        $query = app(RcsaScope::class)->apply(
+            RcsaRegisterRisk::query()
+                ->where('organization_id', $process->organization_id)
+                ->where(static fn ($q) => $q
+                    ->where('process_id', $process->id)
+                    ->orWhere('sub_process_id', $process->id)),
+            $user,
+        );
+
+        return [
+            'total' => (clone $query)->count(),
+            'rows' => $query
+                ->with(['businessUnit:id,name', 'subProcess:id,name'])
+                ->withCount('controls')
+                ->orderBy('risk_no')
+                ->limit(self::LINKED_ROW_LIMIT)
+                ->get()
+                ->map(static fn (RcsaRegisterRisk $risk) => [
+                    'id' => $risk->id,
+                    'risk_no' => $risk->risk_no,
+                    'potential_risk' => $risk->potential_risk,
+                    'business_unit' => $risk->getRelationValue('businessUnit')?->name,
+                    'sub_process' => $risk->getRelationValue('subProcess')?->name,
+                    'risk_category' => $risk->risk_category,
+                    'controls_count' => (int) $risk->getAttribute('controls_count'),
+                    'status' => $risk->status,
+                    'url' => route('rcsa.universe.index', ['search' => $risk->risk_no]),
+                ])
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /** @return list<array{id: int, control_code: string, name: string}> */
+    private function attachableControls(BusinessProcess $process, User $user): array
+    {
+        if (! $user->can('control.view') || ! $user->can('risk.edit')) {
+            return [];
+        }
+
+        return Control::query()
+            ->where('organization_id', $process->organization_id)
+            ->visibleTo($user)
+            ->orderBy('control_code')
+            ->get(['id', 'control_code', 'name'])
+            ->map(static fn (Control $control) => [
+                'id' => $control->id,
+                'control_code' => $control->control_code,
+                'name' => $control->name,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** @return list<array{id: int, entity_code: string, name: string}> */
+    private function attachableEntities(BusinessProcess $process, User $user): array
+    {
+        $rootPath = EntityPolicy::subtreePathFor($user);
+
+        if (! $user->can('entity.view') || ! $user->can('update', $process) || $rootPath === '') {
+            return [];
+        }
+
+        return Entity::query()
+            ->where('organization_id', $process->organization_id)
+            ->when($rootPath !== null, static fn ($q) => $q->where('hierarchy_path', 'like', $rootPath.'%'))
+            ->whereNotIn('id', $process->entities->modelKeys())
+            ->orderBy('name')
+            ->get(['id', 'entity_code', 'name'])
+            ->map(static fn (Entity $entity) => [
+                'id' => $entity->id,
+                'entity_code' => $entity->entity_code,
+                'name' => $entity->name,
+            ])
+            ->values()
+            ->all();
     }
 
     /**

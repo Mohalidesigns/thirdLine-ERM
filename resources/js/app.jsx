@@ -4,6 +4,7 @@ import './bootstrap';
 import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
+import SelectSearch from '@thirdline/ui/Components/SelectSearch';
 import LicenseNotice from './Components/LicenseNotice';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Atheris ERM';
@@ -36,6 +37,8 @@ createInertiaApp({
                     <>
                         <Component key={key} {...pageProps} />
                         <LicenseNotice />
+                        {/* Type-to-search on every long dropdown, on every page. */}
+                        <SelectSearch key={`select-search-${key}`} />
                     </>
                 )}
             </App>,

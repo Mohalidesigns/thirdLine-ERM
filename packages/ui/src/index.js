@@ -29,6 +29,7 @@ export { default as EmptyState } from './Components/EmptyState.jsx';
 export { default as FilterBar } from './Components/FilterBar.jsx';
 export { default as FlashNotification } from './Components/FlashNotification.jsx';
 export { default as FormActions } from './Components/FormActions.jsx';
+export { default as SelectSearch } from './Components/SelectSearch.jsx';
 export { default as FormField } from './Components/FormField.jsx';
 export { default as FormSection } from './Components/FormSection.jsx';
 export { default as GroupedBarChart } from './Components/GroupedBarChart.jsx';

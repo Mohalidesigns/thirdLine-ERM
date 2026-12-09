@@ -15,7 +15,7 @@ import Icon from './Icon';
  * phase (criterion 5), so nothing here reaches into them.
  */
 export default function ReportShell({ title, subtitle, routeName, formats = ['pdf', 'xlsx'], extraQuery = {}, actions = null, children }) {
-    const FORMAT_LABELS = { pdf: ['picture_as_pdf', 'Download PDF'], xlsx: ['table_view', 'Excel'], csv: ['csv', 'CSV'] };
+    const FORMAT_LABELS = { pdf: ['picture_as_pdf', 'Download PDF'], xlsx: ['table_view', 'Excel'], csv: ['csv', 'CSV'], docx: ['description', 'Word'] };
 
     const downloadUrl = (format) => tryRoute(routeName, { download: 1, format, ...extraQuery });
 

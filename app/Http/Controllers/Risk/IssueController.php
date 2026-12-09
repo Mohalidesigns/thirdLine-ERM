@@ -16,6 +16,7 @@ use App\Http\Requests\Issues\UpdateIssueStatusRequest;
 use App\Http\Requests\Issues\UploadIssueAttachmentRequest;
 use App\Models\BusinessUnit;
 use App\Models\Issue;
+use App\Models\IssueActionTask;
 use App\Models\IssueAttachment;
 use App\Models\IssueProgressUpdate;
 use App\Models\IssueRemediationAction;
@@ -25,6 +26,7 @@ use App\Presenters\FormSchemaPresenter;
 use App\Presenters\GridPresenter;
 use App\Services\Issues\IssueAgeingService;
 use App\Services\Issues\IssueDashboardService;
+use App\Services\Issues\IssueIntegrationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -59,6 +61,7 @@ class IssueController extends Controller
             'stats' => $this->figures->stats(),
             'ageing' => $this->figures->ageing(),
             'overdueIssues' => $this->figures->overdueIssues(),
+            'actionPlansSummary' => $this->figures->unifiedActionPlanSummary(),
             'canCreate' => Gate::allows('create', Issue::class),
         ]);
     }
@@ -164,10 +167,25 @@ class IssueController extends Controller
 
         $issue->load([
             'issueOwner',
+            'reopenedBy:id,name',
             'businessUnit',
             'risk',
+            'lossEvent:id,event_reference,title',
+            'process:id,code,name',
+            'control:id,control_code,title',
+            'rcsaAssessment:id,cycle_id,status',
+            'rcsaAssessment.cycle:id,name',
+            'rcsaAssessmentLine:id,assessment_id,risk_no,potential_risk,residual_level',
+            'rcsaActionPlans.owner:id,name',
             'remediationActions' => function ($q) {
-                $q->orderBy('target_date');
+                $q->with([
+                    'owner:id,name',
+                    'proposedBy:id,name',
+                    'approvedBy:id,name',
+                    'completedBy:id,name',
+                    'verifiedBy:id,name',
+                    'tasks' => fn ($tq) => $tq->with(['responsibleUser:id,name', 'completedBy:id,name'])->orderBy('due_date')->orderBy('id'),
+                ])->orderBy('target_date');
             },
             'progressUpdates' => function ($q) {
                 $q->orderByDesc('created_at');
@@ -184,6 +202,7 @@ class IssueController extends Controller
                 'update' => Gate::allows('update', $issue),
                 'delete' => Gate::allows('delete', $issue),
                 'close' => Gate::allows('close', $issue),
+                'reopen' => Gate::allows('reopen', $issue),
                 'escalate' => Gate::allows('escalate', $issue),
                 'recordProgress' => Gate::allows('recordProgress', $issue),
             ],
@@ -309,6 +328,8 @@ class IssueController extends Controller
             'issue_id' => $issue->id,
             'action_number' => $nextNumber,
             'status' => 'pending',
+            'approval_status' => 'pending_approval',
+            'proposed_by' => auth()->id(),
         ]));
 
         // Audit trail
@@ -341,6 +362,7 @@ class IssueController extends Controller
         $action->update([
             'status' => 'completed',
             'actual_close_date' => now()->toDateString(),
+            'completed_by' => auth()->id(),
             'completion_notes' => $validated['completion_notes'] ?? null,
         ]);
 
@@ -359,6 +381,142 @@ class IssueController extends Controller
         }
 
         return back()->with('success', 'Remediation action marked as complete.');
+    }
+
+    /**
+     * Phase 3: Verify a completed remediation action with Maker-Checker SoD.
+     */
+    public function verifyAction(Request $request, Issue $issue, IssueRemediationAction $action, IssueIntegrationService $integration)
+    {
+        abort_unless($action->issue_id === $issue->id, 404);
+
+        Gate::authorize('verifyAction', [$issue, $action]);
+
+        $validated = $request->validate([
+            'verification_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $integration->verifyRemediationAction($action, $request->user(), $validated['verification_notes'] ?? null);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Remediation action verified.');
+    }
+
+    /**
+     * Phase E (#35): Approve a proposed remediation action plan with Maker-Checker SoD.
+     */
+    public function approveAction(Request $request, Issue $issue, IssueRemediationAction $action, IssueIntegrationService $integration)
+    {
+        abort_unless($action->issue_id === $issue->id, 404);
+
+        Gate::authorize('approveAction', [$issue, $action]);
+
+        $validated = $request->validate([
+            'approval_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $integration->approveRemediationAction($action, $request->user(), $validated['approval_notes'] ?? null);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Remediation action plan approved.');
+    }
+
+    /**
+     * Phase E (#36): Add a structured milestone/task to a remediation action plan.
+     */
+    public function addActionTask(Request $request, Issue $issue, IssueRemediationAction $action, IssueIntegrationService $integration)
+    {
+        abort_unless($action->issue_id === $issue->id, 404);
+
+        Gate::authorize('recordProgress', $issue);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'milestone_label' => ['nullable', 'string', 'max:120'],
+            'responsible_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'due_date' => ['nullable', 'date'],
+        ]);
+
+        if (! empty($validated['responsible_user_id'])) {
+            $belongsToTenant = User::where('id', $validated['responsible_user_id'])
+                ->where('organization_id', TenantContext::organizationId())
+                ->exists();
+            abort_unless($belongsToTenant, 422, 'Responsible user must belong to your organization.');
+        }
+
+        $integration->addActionTask($action, $validated, $request->user());
+
+        return back()->with('success', 'Action plan task added.');
+    }
+
+    /**
+     * Phase E (#36): Complete a milestone/task under a remediation action plan.
+     */
+    public function completeActionTask(Request $request, Issue $issue, IssueRemediationAction $action, IssueActionTask $task, IssueIntegrationService $integration)
+    {
+        abort_unless($action->issue_id === $issue->id && $task->issue_remediation_action_id === $action->id, 404);
+
+        Gate::authorize('recordProgress', $issue);
+
+        $validated = $request->validate([
+            'completion_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $integration->completeActionTask($task, $request->user(), $validated['completion_notes'] ?? null);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Action plan task completed.');
+    }
+
+    /**
+     * Phase E (#40): Formally reopen an issue where remediation was ineffective.
+     */
+    public function reopen(Request $request, Issue $issue, IssueIntegrationService $integration)
+    {
+        Gate::authorize('reopen', $issue);
+
+        $validated = $request->validate([
+            'reopen_reason' => ['required', 'string', 'min:5', 'max:3000'],
+        ]);
+
+        try {
+            $integration->reopenIssue($issue, $request->user(), $validated['reopen_reason']);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Issue {$issue->issue_reference} has been reopened.");
+    }
+
+    /**
+     * Phase E (#39): Manually escalate an issue.
+     */
+    public function escalate(Request $request, Issue $issue, \App\Services\IssueEscalationService $escalationService)
+    {
+        Gate::authorize('escalate', $issue);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'escalated_to_role' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $escalationService->escalateManually(
+            $issue,
+            $request->user(),
+            $validated['reason'],
+            $validated['escalated_to_role'] ?? null,
+        );
+
+        return back()->with('success', "Issue {$issue->issue_reference} has been escalated.");
     }
 
     /**
@@ -436,6 +594,11 @@ class IssueController extends Controller
 
         if ($issue->issue_status !== 'PENDING_CLOSURE') {
             return back()->with('error', 'Only issues pending closure can be approved.');
+        }
+
+        // Phase E (#38): Require independent verification of all remediation actions before closure.
+        if (app(IssueIntegrationService::class)->hasUnverifiedRemediationActions($issue)) {
+            return back()->with('error', 'All remediation actions must be completed and independently verified before closing this issue.');
         }
 
         $original = $issue->getAttributes();
@@ -676,9 +839,53 @@ class IssueController extends Controller
             'status' => $issue->issue_status,
             'priority' => $issue->priority,
             'source' => $issue->issue_source,
+            'sourceModule' => $issue->source_module,
             // ADR 0026 section 8.3 rows 8: the page renders this, not titleCase(source).
             'sourceLabel' => Issue::sourceLabel($issue->issue_source),
             'kriOrigin' => app(\App\Services\Kri\KriRedBandService::class)->originFor($issue),
+            'process' => $issue->process ? [
+                'id' => $issue->process->id,
+                'code' => $issue->process->code,
+                'name' => $issue->process->name,
+                'url' => route('risk.processes.show', $issue->process),
+            ] : null,
+            'control' => $issue->control ? [
+                'id' => $issue->control->id,
+                'code' => $issue->control->control_code,
+                'title' => $issue->control->title,
+                'url' => route('risk.controls.show', $issue->control),
+            ] : null,
+            'rcsaOrigin' => $issue->rcsaAssessmentLine ? [
+                'assessmentId' => $issue->rcsa_assessment_id,
+                'cycleName' => $issue->rcsaAssessment?->cycle?->name,
+                'riskNo' => $issue->rcsaAssessmentLine->risk_no,
+                'potentialRisk' => $issue->rcsaAssessmentLine->potential_risk,
+                'residualLevel' => $issue->rcsaAssessmentLine->residual_level,
+                'url' => $issue->rcsa_assessment_id && config('features.rcsa_v2', false)
+                    ? route('rcsa.assessments.show', $issue->rcsa_assessment_id)
+                    : null,
+            ] : null,
+            'lossEventOrigin' => $issue->lossEvent ? [
+                'id' => $issue->lossEvent->id,
+                'reference' => $issue->lossEvent->event_reference,
+                'title' => $issue->lossEvent->title,
+                'url' => route('risk.loss-events.show', $issue->lossEvent),
+            ] : null,
+            'reopenCount' => (int) ($issue->reopen_count ?? 0),
+            'reopenedAt' => $issue->reopened_at?->format('d M Y, H:i'),
+            'reopenedBy' => $issue->reopenedBy?->name,
+            'reopenReason' => $issue->reopen_reason,
+            'hasUnverifiedActions' => $issue->remediationActions->isNotEmpty()
+                && $issue->remediationActions->contains(fn ($a) => $a->status !== 'completed' || ! $a->isVerified()),
+            'linkedRcsaActionPlans' => $issue->rcsaActionPlans->map(fn ($plan) => [
+                'id' => $plan->id,
+                'controlToImplement' => $plan->control_to_implement,
+                'owner' => $plan->owner?->name,
+                'status' => $plan->status,
+                'targetDate' => $plan->target_date?->format('d M Y'),
+                'progressPct' => (int) ($plan->progress_pct ?? 0),
+                'verifiedAt' => $plan->verified_at?->format('d M Y'),
+            ])->all(),
             'category' => $issue->issue_category,
             'owner' => $issue->issueOwner?->name,
             'businessUnit' => $issue->businessUnit?->name,
@@ -720,8 +927,34 @@ class IssueController extends Controller
                 'owner' => $action->owner?->name,
                 'targetDate' => $action->target_date?->format('d M Y'),
                 'status' => $action->status,
+                'approvalStatus' => $action->approval_status ?? 'pending_approval',
+                'approvedBy' => $action->approvedBy?->name,
+                'approvedAt' => $action->approved_at?->format('d M Y'),
+                'approvalNotes' => $action->approval_notes,
                 'completedAt' => $action->actual_close_date?->format('d M Y'),
+                'completedBy' => $action->completedBy?->name,
                 'completionNotes' => $action->completion_notes,
+                'verifiedBy' => $action->verifiedBy?->name,
+                'verifiedAt' => $action->verified_at?->format('d M Y'),
+                'verificationNotes' => $action->verification_notes,
+                'canApprove' => ! $action->isApproved()
+                    && Gate::allows('approveAction', [$issue, $action]),
+                'canComplete' => $action->status !== 'completed'
+                    && Gate::allows('recordProgress', $issue),
+                'canVerify' => $action->status === 'completed'
+                    && ! $action->isVerified()
+                    && Gate::allows('verifyAction', [$issue, $action]),
+                'tasks' => $action->tasks->map(fn (IssueActionTask $task) => [
+                    'id' => $task->id,
+                    'title' => $task->title,
+                    'milestoneLabel' => $task->milestone_label,
+                    'responsibleUser' => $task->responsibleUser?->name,
+                    'dueDate' => $task->due_date?->format('d M Y'),
+                    'status' => $task->status,
+                    'completedAt' => $task->completed_at?->format('d M Y'),
+                    'completedBy' => $task->completedBy?->name,
+                    'completionNotes' => $task->completion_notes,
+                ])->all(),
             ])->all(),
             'progressUpdates' => $issue->progressUpdates->map(fn ($update) => [
                 'id' => $update->id,

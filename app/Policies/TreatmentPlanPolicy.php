@@ -95,8 +95,21 @@ class TreatmentPlanPolicy
      */
     public function approve(User $user, TreatmentPlan $plan): bool
     {
-        return $this->withinReach($user, $plan)
-            && $user->hasAnyRole(self::APPROVER_ROLES);
+        if (! $this->withinReach($user, $plan) || ! $user->hasAnyRole(self::APPROVER_ROLES)) {
+            return false;
+        }
+
+        // Phase D (#31) — Maker-Checker Segregation of Duties:
+        // a user who created or owns a treatment plan cannot approve/reject it.
+        if ($plan->created_by !== null && (int) $plan->created_by === (int) $user->id) {
+            return false;
+        }
+
+        if ($plan->owner_id !== null && (int) $plan->owner_id === (int) $user->id) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Rejecting is the same decision as approving, taken the other way. */

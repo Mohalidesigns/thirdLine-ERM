@@ -19,6 +19,7 @@ import useElementWidth from "@/lib/useElementWidth";
 import ActionPlans from "./ActionPlans";
 import GuidedStep from "./GuidedStep";
 import HeatPosition from "./HeatPosition";
+import ProcessContextBar from "./ProcessContextBar";
 
 /**
  * The assessment workspace — steps 4 to 7 of the process flow.
@@ -82,6 +83,13 @@ export default function Workspace({
     controlGuidance = [],
     outstanding: initialOutstanding,
     owners = [],
+    processProfile = null,
+    movementSummary = null,
+    processHistory = [],
+    kriSignals = null,
+    eventSignals = null,
+    availableRisks = [],
+    riskCategories = [],
     can = {},
 }) {
     const { flash, auth } = usePage().props;
@@ -978,6 +986,18 @@ export default function Workspace({
         >
             <Head
                 title={`${assessment.business_unit} — ${assessment.cycle.name}`}
+            />
+
+            <ProcessContextBar
+                assessmentId={assessment.id}
+                processProfile={processProfile}
+                movementSummary={movementSummary}
+                processHistory={processHistory}
+                kriSignals={kriSignals}
+                eventSignals={eventSignals}
+                availableRisks={availableRisks}
+                riskCategories={riskCategories}
+                canAddRisk={editable && Boolean(can.complete)}
             />
 
             {flash?.success && (

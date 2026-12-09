@@ -33,13 +33,13 @@ class NavigationPermissionGateTest extends TestCase
      */
     private const SECTIONS = [
         'scoping', 'processes', 'risk_register', 'rcsa', 'tprm', 'bcms', 'assessments', 'controls', 'treatment_plans', 'risk_appetite',
-        'approvals', 'kri_monitoring', 'reporting_periods', 'loss_events', 'incidents', 'campaigns', 'workflows',
-        'analysis', 'scenario_modelling', 'quantification', 'regulatory', 'imports', 'documents', 'reports', 'emerging',
+        'approvals', 'kri_monitoring', 'reporting_periods', 'loss_events', 'incidents', 'issues', 'campaigns', 'workflows',
+        'analysis', 'scenario_modelling', 'pra', 'quantification', 'regulatory', 'imports', 'documents', 'reports', 'emerging',
         'ai_intelligence',
     ];
 
     #[Test]
-    public function the_presenter_declares_exactly_the_25_sections(): void
+    public function the_presenter_declares_exactly_the_26_sections(): void
     {
         $this->assertSame(self::SECTIONS, array_column(NavPresenter::sections(), 'key'));
     }
@@ -108,8 +108,8 @@ class NavigationPermissionGateTest extends TestCase
         // Contacts, Holidays) + the two ADR 0027 Scenario Modelling entries (Scenarios,
         // New Scenario), less the two the Issues→Incident Register swap (359602f) removed,
         // plus the four ADR 0028 entries (Process Dashboard, Process Catalogue, Process
-        // Groups, Risk Library). Neither new route may appear in any other section.
-        $this->assertCount(140, $counts, 'The 26 sections link 140 distinct routes; the count moved, so a section changed shape.');
+        // Groups, Risk Library), plus the eight ADR 0031 PRA entries. Neither new route may appear in any other section.
+        $this->assertCount(153, $counts, 'The 28 sections link 153 distinct routes; the count moved, so a section changed shape.');
     }
 
     #[Test]

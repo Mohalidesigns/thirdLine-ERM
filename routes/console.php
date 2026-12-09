@@ -39,6 +39,10 @@ Schedule::command('kri:cycle-watchdog')->dailyAt('10:00')->timezone('Africa/Lago
 // answer — see CheckRcsaActionPlans for why there is no "last reminded" column.
 Schedule::command('rcsa:check-action-plans')->dailyAt('08:45');
 
+// PRA (ADR 0032 D6.24). Both are no-ops while features.pra is off.
+Schedule::command('pra:sweep-slas')->hourly()->withoutOverlapping(30)->onOneServer();
+Schedule::command('pra:prune-ai-responses')->dailyAt('02:30')->withoutOverlapping(60)->onOneServer();
+
 // P7 (§11). Before the action-plan sweep, so a unit that is behind hears about
 // the assessment first and the remediation second. Same T-14/T-7/T-0 milestone
 // shape, which is what makes both idempotent without a "last reminded" column.

@@ -3,6 +3,8 @@
 namespace App\Policies;
 
 use App\Models\KeyRiskIndicator;
+use App\Models\KriReadingRevision;
+use App\Models\KriThresholdChangeRequest;
 use App\Models\User;
 use App\Support\Authorization\GraphScope;
 
@@ -63,6 +65,50 @@ class KeyRiskIndicatorPolicy
     public function manageThresholds(User $user): bool
     {
         return $user->can('kri.edit');
+    }
+
+    /**
+     * Maker-Checker SoD for threshold change approval/rejection.
+     */
+    public function decideThresholdChange(User $user, KeyRiskIndicator $kri, KriThresholdChangeRequest $changeRequest): bool
+    {
+        if (! $user->can('kri.edit') || ! $this->withinReach($user, $kri)) {
+            return false;
+        }
+
+        return (int) $changeRequest->requested_by !== (int) $user->id;
+    }
+
+    /**
+     * Phase F: Maker-Checker SoD for approving/rejecting a KRI definition.
+     */
+    public function approveDefinition(User $user, KeyRiskIndicator $kri): bool
+    {
+        if (! $user->can('kri.edit') || ! $this->withinReach($user, $kri)) {
+            return false;
+        }
+
+        if ($kri->created_by !== null && (int) $kri->created_by === (int) $user->id) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Phase F: Maker-Checker SoD for validating/rejecting a recorded KRI reading revision.
+     */
+    public function validateReading(User $user, KeyRiskIndicator $kri, KriReadingRevision $revision): bool
+    {
+        if (! ($user->can('kri.edit') || $user->can('kri.acknowledge_breach')) || ! $this->withinReach($user, $kri)) {
+            return false;
+        }
+
+        if ($revision->entered_by !== null && (int) $revision->entered_by === (int) $user->id) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

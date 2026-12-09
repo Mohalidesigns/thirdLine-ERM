@@ -28,6 +28,7 @@ export default function Board({
     criticalRisks,
     appetiteUtilization,
     appetiteCategoriesWithTolerance,
+    appetiteBreaches = [],
     controlEffectiveness,
     riskProfileScore,
     profileChartData,
@@ -36,6 +37,7 @@ export default function Board({
     capitalAdequacyRatio,
     capitalAdequacyMinimum,
     boardActions,
+    processCoverage = null,
 }) {
     const sectionsUrl = tryRoute('risk.reports.board-pack-sections');
 
@@ -244,7 +246,7 @@ export default function Board({
                     </div>
                 </section>
 
-                <section className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <section className="bg-white rounded-xl border border-gray-200 overflow-hidden mb-6">
                     <header className="px-5 py-4 border-b border-gray-100">
                         <h3 className="text-sm font-semibold text-[#1A365D]">Decisions and Actions for the Board</h3>
                         <p className="text-xs text-gray-500 mt-1">Overdue treatment plans and approvals awaiting a decision</p>
@@ -269,6 +271,104 @@ export default function Board({
                         </ul>
                     )}
                 </section>
+
+                {(processCoverage || appetiteBreaches.length > 0) && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {processCoverage && (
+                            <section className="bg-white rounded-xl border border-gray-200 p-5">
+                                <div className="flex items-center justify-between mb-3">
+                                    <h3 className="text-sm font-semibold text-[#1A365D]">
+                                        Enterprise Process Risk Coverage
+                                    </h3>
+                                    {tryRoute('risk.processes.dashboard') && (
+                                        <Link
+                                            href={tryRoute('risk.processes.dashboard')}
+                                            className="text-xs font-medium text-[#1A365D] hover:underline"
+                                        >
+                                            Full matrix →
+                                        </Link>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-3 gap-3 mb-4 text-center">
+                                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                                        <p className="text-lg font-bold text-[#1A365D]">
+                                            {processCoverage.summary?.avg_coverage_score !== null &&
+                                            processCoverage.summary?.avg_coverage_score !== undefined
+                                                ? `${processCoverage.summary.avg_coverage_score}%`
+                                                : '—'}
+                                        </p>
+                                        <p className="text-[11px] text-gray-500">Avg Coverage</p>
+                                    </div>
+                                    <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                                        <p className="text-lg font-bold text-amber-800">
+                                            {processCoverage.summary?.unassessed_processes_count ?? 0}
+                                        </p>
+                                        <p className="text-[11px] text-amber-700">Unassessed</p>
+                                    </div>
+                                    <div className="p-2.5 rounded-lg bg-red-50 border border-red-200">
+                                        <p className="text-lg font-bold text-red-700">
+                                            {processCoverage.summary?.uncontrolled_high_risk_processes_count ?? 0}
+                                        </p>
+                                        <p className="text-[11px] text-red-700">Uncontrolled High</p>
+                                    </div>
+                                </div>
+                                {(processCoverage.blind_spot_processes?.length ?? 0) === 0 ? (
+                                    <p className="text-xs text-[#2D7D46] font-medium">
+                                        No active process blind spots detected.
+                                    </p>
+                                ) : (
+                                    <ul className="divide-y divide-gray-100 text-xs">
+                                        {processCoverage.blind_spot_processes.map((proc) => (
+                                            <li key={proc.id} className="py-2 flex items-center justify-between gap-2">
+                                                <Link href={proc.url} className="font-medium text-[#1A365D] hover:underline truncate">
+                                                    {proc.code} — {proc.name}
+                                                </Link>
+                                                <span className="shrink-0 text-[11px] text-red-700 font-medium">
+                                                    {proc.blind_spots.map((b) => b.replace(/_/g, ' ')).join(', ')}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </section>
+                        )}
+
+                        <section className="bg-white rounded-xl border border-gray-200 p-5">
+                            <div className="flex items-center justify-between mb-3">
+                                <h3 className="text-sm font-semibold text-[#1A365D]">
+                                    Risk Appetite Breaches ({appetiteBreaches.length})
+                                </h3>
+                                {tryRoute('risk.appetite.index') && (
+                                    <Link
+                                        href={tryRoute('risk.appetite.index')}
+                                        className="text-xs font-medium text-[#1A365D] hover:underline"
+                                    >
+                                        Appetite framework →
+                                    </Link>
+                                )}
+                            </div>
+                            {appetiteBreaches.length === 0 ? (
+                                <p className="text-xs text-[#2D7D46] font-medium">
+                                    No risk categories are currently breaching declared appetite tolerances.
+                                </p>
+                            ) : (
+                                <ul className="divide-y divide-gray-100 text-xs">
+                                    {appetiteBreaches.map((breach, idx) => (
+                                        <li key={breach.category_id ?? idx} className="py-2 flex items-center justify-between gap-2">
+                                            <span className="font-medium text-gray-800">
+                                                {breach.category_name ?? breach.category ?? 'Category'}
+                                            </span>
+                                            <span className="text-red-700 font-semibold">
+                                                {breach.current_position ?? breach.actual ?? '—'} vs limit{' '}
+                                                {breach.tolerance_upper ?? '—'}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    </div>
+                )}
             </ReportShell>
         </AuthenticatedLayout>
     );

@@ -15,9 +15,11 @@ import { seedConfigured, ucfirst } from './RiskForm';
 const TABS = [
     ['overview', 'Overview'],
     ['controls', 'Controls'],
+    ['recommendations', 'Recommendations'],
     ['assessment', 'Assessment'],
     ['treatment', 'Treatment'],
     ['kris', 'KRIs'],
+    ['evidence', 'Evidence'],
     ['attributes', 'Attributes'],
     ['history', 'History'],
 ];
@@ -72,15 +74,38 @@ export default function Show({
     kris = [],
     auditTrail = [],
     availableControls = [],
+    linkedProcesses = [],
+    availableProcesses = [],
     libraryContext = null,
+    recommendations = null,
+    evidenceItems = [],
     configured = null,
     configuredDetail = null,
     can = {},
 }) {
     const [tab, setTab] = useState('overview');
     const [mapping, setMapping] = useState(false);
+    const [mappingProcess, setMappingProcess] = useState(false);
     const [diffExpanded, setDiffExpanded] = useState(false);
     const diffHeadingRef = useRef(null);
+
+    const processMapForm = useForm({ business_process_id: '' });
+
+    const submitMapProcess = (e) => {
+        e.preventDefault();
+        processMapForm.post(route('risk.register.map-process', risk.id), {
+            onSuccess: () => {
+                processMapForm.reset();
+                setMappingProcess(false);
+            },
+        });
+    };
+
+    const unlinkRiskProcess = (processId, processCode) => {
+        if (window.confirm(`Unlink ${risk.risk_code} from process ${processCode}?`)) {
+            router.delete(route('risk.register.unlink-process', [risk.id, processId]));
+        }
+    };
 
     // Standard §9: two-submit-button form (Accept Update vs Keep Current) stores
     // the clicked decision in a ref and injects it via transform(), never setData() before post().
@@ -107,6 +132,32 @@ export default function Show({
 
     const mapForm = useForm({ control_id: '', control_weight: '', mapping_rationale: '', is_key_control: false });
     const attributesForm = useForm({ configured_attributes: seedConfigured(configured) });
+    const evidenceForm = useForm({ title: '', category: '', file: null });
+    const recDecisionForm = useForm({});
+
+    const decideSuggestion = (suggestion, decision) => {
+        recDecisionForm.transform(() => ({
+            decision,
+            recommendation_type: suggestion.recommendation_type,
+            source: suggestion.source,
+            suggestion_key: suggestion.suggestion_key,
+            title: suggestion.title,
+            target_id: suggestion.target_id,
+            payload: suggestion.payload || null,
+        }));
+        recDecisionForm.post(route('risk.register.recommendations.decide', risk.id), {
+            preserveScroll: true,
+        });
+    };
+
+    const submitEvidence = (e) => {
+        e.preventDefault();
+        evidenceForm.post(route('risk.evidence.store', { type: 'risk', id: risk.id }), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => evidenceForm.reset(),
+        });
+    };
 
     const submitMapping = (e) => {
         e.preventDefault();
@@ -530,6 +581,87 @@ export default function Show({
                             )}
                         </div>
 
+                        <div className="mt-6 pt-6 border-t border-gray-200">
+                            <div className="flex items-center justify-between mb-3">
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-700">
+                                        Affected Business Processes ({linkedProcesses.length})
+                                    </h3>
+                                    <p className="text-xs text-gray-500">
+                                        Canonical enterprise risk mapped across one or more business processes.
+                                    </p>
+                                </div>
+                                {can.update && availableProcesses.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setMappingProcess(!mappingProcess)}
+                                        className="btn-secondary text-xs inline-flex items-center gap-1"
+                                    >
+                                        <span className="material-symbols-outlined text-sm">account_tree</span>
+                                        {mappingProcess ? 'Cancel' : 'Map Process'}
+                                    </button>
+                                )}
+                            </div>
+
+                            {mappingProcess && can.update && (
+                                <form onSubmit={submitMapProcess} className="mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg flex flex-wrap items-end gap-3">
+                                    <div className="flex-1 min-w-[220px]">
+                                        <label className="block text-xs font-medium text-gray-600 mb-1">Business Process</label>
+                                        <select
+                                            value={processMapForm.data.business_process_id}
+                                            onChange={(e) => processMapForm.setData('business_process_id', e.target.value)}
+                                            className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white"
+                                            required
+                                        >
+                                            <option value="">Select a process…</option>
+                                            {availableProcesses.map((proc) => (
+                                                <option key={proc.id} value={proc.id}>
+                                                    {proc.code} — {proc.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <InputError message={processMapForm.errors.business_process_id} className="mt-1" />
+                                    </div>
+                                    <button type="submit" disabled={processMapForm.processing} className="btn-primary text-xs">
+                                        Link Process
+                                    </button>
+                                </form>
+                            )}
+
+                            {linkedProcesses.length === 0 ? (
+                                <p className="text-xs text-gray-500 italic">No business processes linked yet.</p>
+                            ) : (
+                                <div className="flex flex-wrap gap-2">
+                                    {linkedProcesses.map((proc) => (
+                                        <span
+                                            key={proc.id}
+                                            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs bg-slate-50 border border-slate-200 text-slate-700"
+                                        >
+                                            <Link href={route('risk.processes.show', proc.id)} className="font-semibold text-[#1A365D] hover:underline">
+                                                {proc.code}
+                                            </Link>
+                                            <span>{proc.name}</span>
+                                            {proc.is_primary && (
+                                                <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[10px] font-semibold">
+                                                    Primary
+                                                </span>
+                                            )}
+                                            {can.update && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => unlinkRiskProcess(proc.id, proc.code)}
+                                                    className="text-red-500 hover:text-red-700 ml-1"
+                                                    title={`Unlink ${proc.code}`}
+                                                >
+                                                    ×
+                                                </button>
+                                            )}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
                         {(configuredDetail?.sections?.length ?? 0) > 0 && (
                             <div className="mt-6 pt-6 border-t border-gray-200">
                                 <h3 className="text-sm font-semibold text-gray-700 mb-4">Additional Information</h3>
@@ -858,9 +990,176 @@ export default function Show({
                     </>
                 )}
 
+                {tab === 'recommendations' && (
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-800">
+                                    Governed Control &amp; KRI Recommendations
+                                </h3>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                    Suggestions from the Risk Library and shared Business Processes require explicit human review and are never auto-activated.
+                                </p>
+                            </div>
+                            {recommendations?.summary && (
+                                <div className="flex items-center gap-2 text-xs">
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-medium">
+                                        {recommendations.summary.pending} pending
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">
+                                        {recommendations.summary.accepted} accepted
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                                        {recommendations.summary.rejected} rejected
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        {(recommendations?.suggestions?.length ?? 0) > 0 ? (
+                            <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg">
+                                {recommendations.suggestions.map((item) => (
+                                    <div key={item.suggestion_key} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div>
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-indigo-50 text-indigo-700">
+                                                    Suggested {item.recommendation_type}
+                                                </span>
+                                                <span className="text-xs text-gray-500">{item.source_label}</span>
+                                                {item.status !== 'pending' && (
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                                                        item.status === 'accepted'
+                                                            ? 'bg-emerald-100 text-emerald-700'
+                                                            : 'bg-gray-100 text-gray-600'
+                                                    }`}>
+                                                        {item.status}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-sm font-medium text-gray-900 mt-1">{item.title}</p>
+                                            {item.description && (
+                                                <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>
+                                            )}
+                                            {item.decided_by && (
+                                                <p className="text-[11px] text-gray-400 mt-1">
+                                                    {ucfirst(item.status)} by {item.decided_by} on {dateTime(item.decided_at)}
+                                                </p>
+                                            )}
+                                        </div>
+                                        {can.update && (
+                                            <div className="flex items-center gap-2 flex-shrink-0">
+                                                <button
+                                                    type="button"
+                                                    disabled={recDecisionForm.processing}
+                                                    onClick={() => decideSuggestion(item, 'accepted')}
+                                                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                                                >
+                                                    Accept
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={recDecisionForm.processing}
+                                                    onClick={() => decideSuggestion(item, 'rejected')}
+                                                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                                >
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <EmptyState icon="lightbulb" title="No control or KRI recommendations available for this risk yet." />
+                        )}
+                    </div>
+                )}
+
+                {tab === 'evidence' && (
+                    <div className="space-y-5">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-semibold text-gray-800">Shared Evidence Repository</h3>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                    Files are stored with SHA-256 integrity checksums and logged in the immutable audit trail.
+                                </p>
+                            </div>
+                        </div>
+
+                        {can.update && (
+                            <form onSubmit={submitEvidence} className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-gray-50 p-4 rounded-lg border border-gray-200">
+                                <input
+                                    type="text"
+                                    placeholder="Evidence title (optional)"
+                                    value={evidenceForm.data.title}
+                                    onChange={(e) => evidenceForm.setData('title', e.target.value)}
+                                    className="rounded-lg border-gray-300 text-sm"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Category (e.g. Policy, Test)"
+                                    value={evidenceForm.data.category}
+                                    onChange={(e) => evidenceForm.setData('category', e.target.value)}
+                                    className="rounded-lg border-gray-300 text-sm"
+                                />
+                                <input
+                                    type="file"
+                                    required
+                                    onChange={(e) => evidenceForm.setData('file', e.target.files?.[0] ?? null)}
+                                    className="text-xs text-gray-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={evidenceForm.processing || !evidenceForm.data.file}
+                                    className="btn-primary text-xs justify-center disabled:opacity-50"
+                                >
+                                    Upload Evidence
+                                </button>
+                            </form>
+                        )}
+
+                        {evidenceItems.length > 0 ? (
+                            <Table head={['Title', 'File', 'Category', 'SHA-256', 'Uploaded By', 'Action']}>
+                                {evidenceItems.map((ev) => (
+                                    <tr key={ev.id}>
+                                        <td className="font-medium text-gray-900">{ev.title}</td>
+                                        <td className="text-xs text-gray-600">{ev.file_name}</td>
+                                        <td className="text-xs text-gray-600">{ev.category || '—'}</td>
+                                        <td className="font-mono text-[11px] text-gray-500">
+                                            {ev.checksum_sha256 ? `${ev.checksum_sha256.slice(0, 12)}…` : '—'}
+                                        </td>
+                                        <td className="text-xs text-gray-600">
+                                            {ev.uploaded_by || 'System'} · {shortDate(ev.created_at)}
+                                        </td>
+                                        <td>
+                                            <a
+                                                href={route('risk.evidence.download', ev.id)}
+                                                className="text-xs font-semibold text-blue-600 hover:underline"
+                                            >
+                                                Download
+                                            </a>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </Table>
+                        ) : (
+                            <EmptyState icon="attach_file" title="No evidence attached to this risk yet." />
+                        )}
+                    </div>
+                )}
+
                 {tab === 'history' && (
                     <>
-                        <h3 className="text-sm font-semibold text-gray-700 mb-4">Audit Trail</h3>
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-sm font-semibold text-gray-700">Audit Trail</h3>
+                            <a
+                                href={route('risk.audit-trail.export.csv', { entity_type: 'risk', entity_id: risk.id })}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 text-gray-700 hover:bg-gray-50"
+                            >
+                                <span className="material-symbols-outlined text-sm">download</span>
+                                Export CSV
+                            </a>
+                        </div>
                         {auditTrail.length > 0 ? (
                             <div className="space-y-4">
                                 {auditTrail.map((trail) => {

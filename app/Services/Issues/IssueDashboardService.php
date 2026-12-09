@@ -3,6 +3,8 @@
 namespace App\Services\Issues;
 
 use App\Models\Issue;
+use App\Models\IssueRemediationAction;
+use App\Models\Rcsa\RcsaActionPlan;
 use Illuminate\Database\Eloquent\Builder;
 use ThirdLine\Platform\Tenancy\TenantContext;
 
@@ -163,6 +165,78 @@ class IssueDashboardService
                 'url' => route('risk.issues.show', $issue),
             ])
             ->all();
+    }
+
+    /**
+     * Phase 3: Unified action-plan metrics aggregating both Central Issue
+     * Remediation Actions and RCSA Action Plans for the current tenant.
+     *
+     * @return array<string, mixed>
+     */
+    public function unifiedActionPlanSummary(): array
+    {
+        $orgId = TenantContext::organizationId();
+        $today = now()->toDateString();
+
+        $issueActionBase = fn () => IssueRemediationAction::query()
+            ->whereHas('issue', fn (Builder $q) => $q->where('organization_id', $orgId));
+
+        $issueTotal = $issueActionBase()->count();
+        $issueOpen = $issueActionBase()->where('status', '!=', 'completed')->count();
+        $issueOverdue = $issueActionBase()
+            ->where('status', '!=', 'completed')
+            ->whereNotNull('target_date')
+            ->whereDate('target_date', '<', $today)
+            ->count();
+        $issueCompleted = $issueActionBase()->where('status', 'completed')->count();
+        $issueVerified = $issueActionBase()->whereNotNull('verified_at')->count();
+        $issuePendingVerification = $issueActionBase()
+            ->where('status', 'completed')
+            ->whereNull('verified_at')
+            ->count();
+
+        $rcsaBase = fn () => RcsaActionPlan::query()->where('organization_id', $orgId);
+
+        $rcsaTotal = $rcsaBase()->count();
+        $rcsaOpen = $rcsaBase()->whereNotIn('status', RcsaActionPlan::SETTLED)->count();
+        $rcsaOverdue = $rcsaBase()
+            ->whereNotIn('status', RcsaActionPlan::SETTLED)
+            ->whereNotNull('target_date')
+            ->whereDate('target_date', '<', $today)
+            ->count();
+        $rcsaCompleted = $rcsaBase()->whereIn('status', RcsaActionPlan::SETTLED)->count();
+        $rcsaVerified = $rcsaBase()->whereNotNull('verified_at')->count();
+        $rcsaPendingVerification = $rcsaBase()
+            ->where('status', RcsaActionPlan::COMPLETED)
+            ->whereNull('verified_at')
+            ->count();
+
+        return [
+            'total' => $issueTotal + $rcsaTotal,
+            'open' => $issueOpen + $rcsaOpen,
+            'overdue' => $issueOverdue + $rcsaOverdue,
+            'completed' => $issueCompleted + $rcsaCompleted,
+            'verified' => $issueVerified + $rcsaVerified,
+            'pending_verification' => $issuePendingVerification + $rcsaPendingVerification,
+            'breakdown' => [
+                'issue_actions' => [
+                    'total' => $issueTotal,
+                    'open' => $issueOpen,
+                    'overdue' => $issueOverdue,
+                    'completed' => $issueCompleted,
+                    'verified' => $issueVerified,
+                    'pending_verification' => $issuePendingVerification,
+                ],
+                'rcsa_plans' => [
+                    'total' => $rcsaTotal,
+                    'open' => $rcsaOpen,
+                    'overdue' => $rcsaOverdue,
+                    'completed' => $rcsaCompleted,
+                    'verified' => $rcsaVerified,
+                    'pending_verification' => $rcsaPendingVerification,
+                ],
+            ],
+        ];
     }
 
     /* ------------------------------------------------------------------ */

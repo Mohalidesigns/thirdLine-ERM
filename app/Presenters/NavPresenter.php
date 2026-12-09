@@ -298,6 +298,16 @@ class NavPresenter
                 ],
             ],
             [
+                'key' => 'issues', 'label' => 'Issues & Action Plans', 'icon' => 'bug_report', 'prefixes' => ['/risk/issues'],
+                'items' => [
+                    ['label' => 'Dashboard', 'route' => 'risk.issues.dashboard', 'permission' => 'issue.view'],
+                    ['label' => 'Issue Register', 'route' => 'risk.issues.index', 'permission' => 'issue.view'],
+                    ['label' => 'Create Issue', 'route' => 'risk.issues.create', 'permission' => 'issue.create'],
+                    ['label' => 'Ageing Report', 'route' => 'risk.issues.ageing', 'permission' => 'issue.view'],
+                    ['label' => 'Closure Queue', 'route' => 'risk.issues.closure', 'permission' => 'issue.close'],
+                ],
+            ],
+            [
                 'key' => 'campaigns', 'label' => 'Campaigns', 'icon' => 'campaign', 'prefixes' => ['/risk/campaigns', '/risk/questionnaires', '/risk/question-library'],
                 'items' => [
                     ['label' => 'Dashboard', 'route' => 'risk.campaigns.dashboard', 'permission' => 'campaign.view'],
@@ -372,6 +382,20 @@ class NavPresenter
                 'items' => [
                     ['label' => 'Scenarios', 'route' => 'scenario.index', 'permission' => 'scenario.view', 'feature' => 'scenario_modelling'],
                     ['label' => 'New Scenario', 'route' => 'scenario.create', 'permission' => 'scenario.create', 'feature' => 'scenario_modelling'],
+                ],
+            ],
+            [
+                'key' => 'pra', 'label' => 'Product & Project Risk', 'icon' => 'assignment_turned_in',
+                'prefixes' => ['/pra'],
+                'items' => [
+                    ['label' => 'My Requests', 'route' => 'pra.requests.index', 'permission' => 'pra.request.view', 'feature' => 'pra'],
+                    ['label' => 'New Request', 'route' => 'pra.requests.create', 'permission' => 'pra.request.create', 'feature' => 'pra'],
+                    ['label' => 'Analyst Queue', 'route' => 'pra.queue.index', 'permission' => 'pra.queue.view', 'feature' => 'pra'],
+                    ['label' => 'Workload & SLA', 'route' => 'pra.workload.index', 'permission' => 'pra.workload.view', 'feature' => 'pra'],
+                    ['label' => 'Analytics', 'route' => 'pra.analytics.index', 'permission' => 'pra.analytics.view', 'feature' => 'pra'],
+                    ['label' => 'Intake Fields', 'route' => 'pra.admin.intake-fields.index', 'permission' => 'pra.admin', 'feature' => 'pra'],
+                    ['label' => 'Routing Rules', 'route' => 'pra.admin.routing-rules.index', 'permission' => 'pra.admin', 'feature' => 'pra'],
+                    ['label' => 'Report Templates', 'route' => 'pra.admin.report-templates.index', 'permission' => 'pra.admin', 'feature' => 'pra'],
                 ],
             ],
             [

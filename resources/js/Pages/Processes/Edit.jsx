@@ -16,8 +16,16 @@ export default function Edit({ process, options = {} }) {
         apqc_code: process?.apqc_code ?? '',
         name: process?.name ?? '',
         description: process?.description ?? '',
+        objectives: process?.objectives ?? '',
+        regulatory_relevance: process?.regulatory_relevance ?? '',
         owner_id: process?.owner_id ? String(process.owner_id) : '',
+        risk_owner_id: process?.risk_owner_id ? String(process.risk_owner_id) : '',
         criticality: process?.criticality ?? '',
+        frequency: process?.frequency ?? '',
+        status: process?.status ?? (process?.is_active ? 'active' : 'inactive'),
+        effective_date: process?.effective_date ?? '',
+        last_review_date: process?.last_review_date ?? '',
+        next_review_date: process?.next_review_date ?? '',
         is_active: Boolean(process?.is_active ?? true),
     });
 

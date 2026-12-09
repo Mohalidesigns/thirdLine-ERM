@@ -6,6 +6,7 @@ use App\Services\Workflow\Subjects\IcaapAssessmentBinding;
 use App\Services\Workflow\Subjects\IssueClosureBinding;
 use App\Services\Workflow\Subjects\LossEventBinding;
 use App\Services\Workflow\Subjects\MeasureThresholdBinding;
+use App\Services\Workflow\Subjects\PraRequestBinding;
 use App\Services\Workflow\Subjects\RiskAcceptanceBinding;
 use App\Services\Workflow\Subjects\RiskAppetiteBinding;
 use App\Services\Workflow\Subjects\RiskAssessmentBinding;
@@ -37,6 +38,7 @@ return [
         'risk' => RiskAcceptanceBinding::class,
         'measure_threshold' => MeasureThresholdBinding::class,
         'icaap_assessment' => IcaapAssessmentBinding::class,
+        'pra_request' => PraRequestBinding::class,
         'graph_object' => GenericSubjectBinding::class,
     ],
 
@@ -80,5 +82,18 @@ return [
     'sla' => [
         'grace_minutes' => (int) env('WORKFLOW_SLA_GRACE_MINUTES', 15),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Segregation of Duties (maker-checker)
+    |--------------------------------------------------------------------------
+    |
+    | When true, WorkflowEngine::canAct() denies any approval task to the user
+    | who initiated the workflow instance (in addition to node-level
+    | `enforce_sod: true` rules and subject-specific policy checks).
+    |
+    */
+
+    'enforce_sod' => (bool) env('WORKFLOW_ENFORCE_SOD', false),
 
 ];

@@ -12,7 +12,7 @@ import StepNav from './StepNav';
  * were not before — update() has never accepted either. They are facts about
  * what happened, not fields to revise.
  */
-export default function Edit({ event, risks = [], businessUnits = [], users = [], options = {} }) {
+export default function Edit({ event, risks = [], businessUnits = [], processes = [], users = [], options = {} }) {
     const [step, setStep] = useState(1);
 
     const { data, setData, put, processing, errors } = useForm({
@@ -21,6 +21,7 @@ export default function Edit({ event, risks = [], businessUnits = [], users = []
         date_of_loss: event.date_of_loss ?? '',
         date_discovered: event.date_discovered ?? '',
         business_unit_id: event.business_unit_id ?? '',
+        process_id: event.process_id ?? '',
         risk_id: event.risk_id ?? '',
         basel_event_type: event.basel_event_type ?? '',
         cbn_loss_category: event.cbn_loss_category ?? '',
@@ -64,7 +65,7 @@ export default function Edit({ event, risks = [], businessUnits = [], users = []
             <form onSubmit={submit} className="max-w-5xl">
                 <StepNav steps={STEPS} step={step} onSelect={setStep} errorsInStep={(s) => errorsInStep(errors, s)} />
 
-                <LossEventForm {...{ step, data, setData, errors, risks, businessUnits, users, options }} />
+                <LossEventForm {...{ step, data, setData, errors, risks, businessUnits, processes, users, options }} />
 
                 <div className="flex items-center justify-between">
                     {step > 1 ? (

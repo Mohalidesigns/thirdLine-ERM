@@ -94,6 +94,8 @@ class Issue extends Model
         'observation',
         'criteria_violated',
         'issue_source',
+        'source_module',
+        'source_record_id',
         'examination_ref',
         'examination_date',
         'issue_category',
@@ -122,6 +124,11 @@ class Issue extends Model
         'actual_loss_kobo',
         'risk_register_id',
         'loss_event_id',
+        'rcsa_assessment_id',
+        'rcsa_assessment_line_id',
+        'process_id',
+        'process_activity_id',
+        'control_id',
         'created_by',
         // The 200038 duplicates (issue_title, issue_description,
         // issue_owner_id, target_resolution_date, actual_resolution_date,
@@ -140,6 +147,10 @@ class Issue extends Model
         'closure_rejected_by',
         'closed_at',
         'closed_by',
+        'reopen_count',
+        'reopened_at',
+        'reopened_by',
+        'reopen_reason',
         'status_changed_at',
         'status_changed_by',
         'updated_by',
@@ -158,6 +169,8 @@ class Issue extends Model
         'closure_requested_at' => 'datetime',
         'closure_rejected_at' => 'datetime',
         'closed_at' => 'datetime',
+        'reopened_at' => 'datetime',
+        'reopen_count' => 'integer',
         'status_changed_at' => 'datetime',
         'regulatory_reportable' => 'boolean',
         'cbn_reportable' => 'boolean',
@@ -214,9 +227,44 @@ class Issue extends Model
         return $this->belongsTo(LossEvent::class);
     }
 
+    public function process()
+    {
+        return $this->belongsTo(BusinessProcess::class, 'process_id');
+    }
+
+    public function processActivity()
+    {
+        return $this->belongsTo(ProcessActivity::class, 'process_activity_id');
+    }
+
+    public function control()
+    {
+        return $this->belongsTo(Control::class, 'control_id');
+    }
+
+    public function rcsaAssessment()
+    {
+        return $this->belongsTo(\App\Models\Rcsa\RcsaAssessment::class, 'rcsa_assessment_id');
+    }
+
+    public function rcsaAssessmentLine()
+    {
+        return $this->belongsTo(\App\Models\Rcsa\RcsaAssessmentLine::class, 'rcsa_assessment_line_id');
+    }
+
+    public function rcsaActionPlans()
+    {
+        return $this->hasMany(\App\Models\Rcsa\RcsaActionPlan::class, 'issue_id');
+    }
+
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function reopenedBy()
+    {
+        return $this->belongsTo(User::class, 'reopened_by');
     }
 
     /** @return \Illuminate\Database\Eloquent\Relations\HasMany<IssueRemediationAction, $this> */

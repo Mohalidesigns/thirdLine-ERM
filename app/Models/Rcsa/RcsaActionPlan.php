@@ -66,7 +66,7 @@ class RcsaActionPlan extends Model
     protected $table = 'rcsa_action_plans';
 
     protected $fillable = [
-        'organization_id', 'line_id', 'control_to_implement', 'owner_id', 'target_date',
+        'organization_id', 'line_id', 'issue_id', 'control_to_implement', 'owner_id', 'target_date',
         'status', 'progress_pct', 'completion_evidence', 'evidence_attachments',
         'closed_by', 'closed_at', 'verified_by', 'verified_at',
         'original_target_date', 'proposed_target_date', 'extension_reason',
@@ -99,6 +99,12 @@ class RcsaActionPlan extends Model
     public function line(): BelongsTo
     {
         return $this->belongsTo(RcsaAssessmentLine::class, 'line_id');
+    }
+
+    /** @return BelongsTo<\App\Models\Issue, $this> */
+    public function issue(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Issue::class, 'issue_id');
     }
 
     /** @return BelongsTo<User, $this> */

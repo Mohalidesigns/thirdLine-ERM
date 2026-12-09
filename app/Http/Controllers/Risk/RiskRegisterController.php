@@ -10,12 +10,16 @@ use App\Http\Requests\Register\StoreRiskRequest;
 use App\Http\Requests\Register\UpdateRiskAttributesRequest;
 use App\Http\Requests\Register\UpdateRiskRequest;
 use App\Http\Requests\RiskLibrary\ReviewLibraryUpdateRequest;
+use App\Models\BusinessProcess;
 use App\Models\Period;
 use App\Models\Risk;
 use App\Presenters\FormSchemaPresenter;
 use App\Presenters\GridPresenter;
 use App\Presenters\RiskLibraryPresenter;
 use App\Repositories\RiskRepository;
+use App\Services\Governance\RecommendationEngineService;
+use App\Services\Platform\EvidenceService;
+use App\Services\Register\RiskAggregationService;
 use App\Services\Register\RiskRegisterService;
 use App\Services\RiskLibraryService;
 use App\Support\Authorization\GraphScope;
@@ -39,6 +43,9 @@ class RiskRegisterController extends Controller
         private readonly FormSchemaPresenter $schemas,
         private readonly RiskLibraryPresenter $libraryPresenter,
         private readonly RiskLibraryService $libraryService,
+        private readonly RecommendationEngineService $recommendationEngine,
+        private readonly EvidenceService $evidenceService,
+        private readonly RiskAggregationService $aggregationService,
     ) {}
 
     /* ------------------------------------------------------------------ */
@@ -259,6 +266,18 @@ class RiskRegisterController extends Controller
             $this->risks->detail($register),
             [
                 'libraryContext' => $this->libraryPresenter->libraryContextForRisk($register),
+                'recommendations' => $this->recommendationEngine->suggestionsForRisk($register),
+                'evidenceItems' => $this->evidenceService->listFor($register)->map(fn ($item) => [
+                    'id' => $item->id,
+                    'title' => $item->title,
+                    'category' => $item->category,
+                    'file_name' => $item->file_name,
+                    'file_size' => $item->file_size,
+                    'mime_type' => $item->mime_type,
+                    'checksum_sha256' => $item->checksum_sha256,
+                    'uploaded_by' => $item->uploader?->name,
+                    'created_at' => $item->created_at?->toIso8601String(),
+                ])->values()->all(),
                 'configured' => $this->schemas->configuredOnly($this->schemas->form('Risk', $register)),
                 'configuredDetail' => $this->schemas->detail($register, 'Risk', omit: self::DETAIL_OMIT, hideEmpty: true),
                 'can' => [
@@ -405,5 +424,102 @@ class RiskRegisterController extends Controller
         return redirect()
             ->route('risk.register.show', $register)
             ->with('success', "Kept v{$instanceVersion}; you will be notified again if v".($currentVersion + 1).' is published.');
+    }
+
+    /**
+     * Phase 6 — Return governed control & KRI recommendations for a Risk.
+     */
+    public function recommendations(Risk $register)
+    {
+        Gate::authorize('view', $register);
+
+        return response()->json($this->recommendationEngine->suggestionsForRisk($register));
+    }
+
+    /**
+     * Phase 6 — Record an explicit human accept/reject decision on a recommendation.
+     */
+    public function decideRecommendation(Request $request, Risk $register)
+    {
+        Gate::authorize('update', $register);
+
+        $validated = $request->validate([
+            'decision' => ['required', 'in:accepted,rejected'],
+            'recommendation_type' => ['required', 'in:control,kri,risk'],
+            'source' => ['required', 'string', 'max:40'],
+            'suggestion_key' => ['required', 'string', 'max:120'],
+            'title' => ['required', 'string', 'max:255'],
+            'target_id' => ['nullable', 'integer'],
+            'decision_notes' => ['nullable', 'string', 'max:2000'],
+            'payload' => ['nullable', 'array'],
+        ]);
+
+        $this->recommendationEngine->recordDecision($register, $validated, $request->user());
+
+        return redirect()
+            ->route('risk.register.show', $register)
+            ->with('success', 'Recommendation decision recorded in the audit trail.');
+    }
+
+    /**
+     * Phase D (#26) — Map an enterprise Risk to an additional Business Process (M:N).
+     */
+    public function mapProcess(Request $request, Risk $register)
+    {
+        Gate::authorize('update', $register);
+
+        $orgId = TenantContext::organizationId();
+        $validated = $request->validate([
+            'business_process_id' => [
+                'required',
+                'integer',
+                \Illuminate\Validation\Rule::exists('business_processes', 'id')->where('organization_id', $orgId),
+            ],
+        ]);
+
+        ['process' => $process, 'mapped' => $mapped] = $this->risks->mapProcess(
+            $register,
+            (int) $validated['business_process_id'],
+            $request->user()?->id,
+        );
+
+        return redirect()
+            ->route('risk.register.show', $register)
+            ->with(
+                $mapped ? 'success' : 'error',
+                $mapped
+                    ? "Risk {$register->risk_code} linked to process {$process->code}."
+                    : "Risk {$register->risk_code} is already linked to process {$process->code}.",
+            );
+    }
+
+    /**
+     * Phase D (#26) — Unlink a Business Process from an enterprise Risk.
+     */
+    public function unlinkProcess(Request $request, Risk $register, BusinessProcess $process)
+    {
+        Gate::authorize('update', $register);
+
+        $this->risks->unlinkProcess($register, $process, $request->user()?->id);
+
+        return redirect()
+            ->route('risk.register.show', $register)
+            ->with('success', "Risk {$register->risk_code} unlinked from process {$process->code}.");
+    }
+
+    /**
+     * Phase D (#32) — Enterprise, Business-Unit, and Process-level risk exposure aggregation.
+     */
+    public function aggregation(Request $request)
+    {
+        Gate::authorize('viewAny', Risk::class);
+
+        $businessUnitId = $request->filled('business_unit_id')
+            ? (int) $request->input('business_unit_id')
+            : null;
+
+        return response()->json(
+            $this->aggregationService->aggregate(TenantContext::organizationId(), $businessUnitId)
+        );
     }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AppLayout';
 import InputError from '@thirdline/ui/Components/InputError';
 import KpiCard from '@thirdline/ui/Components/KpiCard';
@@ -181,10 +181,212 @@ function ApprovalForm({ event }) {
     );
 }
 
+/** Phase G: Inline Event-to-Risk & Process Mapping editor (links existing risks only). */
+function EventMappingsCard({ event, options, canSync }) {
+    const [editing, setEditing] = useState(false);
+    const initialMapped = (event.mappedRisks ?? []).map((r) => r.id);
+    if (event.risk?.id && !initialMapped.includes(event.risk.id)) {
+        initialMapped.unshift(event.risk.id);
+    }
+
+    const { data, setData, put, processing, errors } = useForm({
+        process_id: event.process?.id ?? '',
+        risk_register_id: event.risk?.id ?? '',
+        mapped_risk_ids: initialMapped,
+    });
+
+    const toggleRisk = (id) => {
+        const next = data.mapped_risk_ids.includes(id)
+            ? data.mapped_risk_ids.filter((rid) => rid !== id)
+            : [...data.mapped_risk_ids, id];
+        setData('mapped_risk_ids', next);
+    };
+
+    const submit = (e) => {
+        e.preventDefault();
+        put(route('risk.loss-events.mappings.sync', event.id), {
+            preserveScroll: true,
+            onSuccess: () => setEditing(false),
+        });
+    };
+
+    const allLinkedRisks = (() => {
+        const byId = new Map();
+        if (event.risk?.id) byId.set(event.risk.id, event.risk);
+        (event.mappedRisks ?? []).forEach((r) => byId.set(r.id, r));
+        return Array.from(byId.values());
+    })();
+
+    return (
+        <Card
+            title="Linked Risks & Process"
+            actions={
+                canSync && !editing && (
+                    <button type="button" onClick={() => setEditing(true)} className="btn-secondary text-xs">
+                        Manage Links
+                    </button>
+                )
+            }
+        >
+            {editing ? (
+                <form onSubmit={submit} className="space-y-3">
+                    <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Business Process</label>
+                        <select
+                            value={data.process_id}
+                            onChange={(e) => setData('process_id', e.target.value ? Number(e.target.value) : '')}
+                            className={INPUT}
+                        >
+                            <option value="">Not linked</option>
+                            {(options.processes ?? []).map((p) => (
+                                <option key={p.id} value={p.id}>{p.code} — {p.name}</option>
+                            ))}
+                        </select>
+                        <InputError message={errors.process_id} className="mt-1" />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">Primary Risk</label>
+                        <select
+                            value={data.risk_register_id}
+                            onChange={(e) => setData('risk_register_id', e.target.value ? Number(e.target.value) : '')}
+                            className={INPUT}
+                        >
+                            <option value="">None</option>
+                            {(options.risks ?? []).map((r) => (
+                                <option key={r.id} value={r.id}>{r.code} — {r.title}</option>
+                            ))}
+                        </select>
+                        <InputError message={errors.risk_register_id} className="mt-1" />
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-medium text-gray-600 mb-1">
+                            Mapped Existing Risks ({data.mapped_risk_ids.length} selected)
+                        </label>
+                        <div className="max-h-40 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
+                            {(options.risks ?? []).map((r) => (
+                                <label key={r.id} className="flex items-center gap-2 px-2.5 py-1.5 text-xs hover:bg-gray-50 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={data.mapped_risk_ids.includes(r.id)}
+                                        onChange={() => toggleRisk(r.id)}
+                                        className="rounded border-gray-300 text-[#1A365D]"
+                                    />
+                                    <span className="font-mono font-semibold text-[#1A365D]">{r.code}</span>
+                                    <span className="text-gray-700 truncate">{r.title}</span>
+                                </label>
+                            ))}
+                        </div>
+                        <p className="text-[11px] text-gray-400 mt-1">Links event to existing register risks without creating duplicates.</p>
+                        <InputError message={errors.mapped_risk_ids} className="mt-1" />
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setEditing(false)} className="btn-secondary text-xs">Cancel</button>
+                        <button type="submit" disabled={processing} className="btn-primary text-xs disabled:opacity-50">Save Links</button>
+                    </div>
+                </form>
+            ) : allLinkedRisks.length > 0 ? (
+                <div className="space-y-2">
+                    {allLinkedRisks.map((r) => (
+                        <Link key={r.id ?? r.code} href={r.url} className="block p-3 bg-blue-50 rounded-lg hover:bg-blue-100">
+                            <p className="text-xs font-semibold text-[#1A365D]">{r.code}</p>
+                            <p className="text-xs text-gray-600 mt-0.5">{r.title}</p>
+                        </Link>
+                    ))}
+                </div>
+            ) : (
+                <p className="text-sm text-gray-400">Not linked to any existing risk in the register.</p>
+            )}
+        </Card>
+    );
+}
+
+/** Phase G: Link to an existing Issue or trigger Event-Driven RCSA Reassessment. */
+function ReassessmentCard({ event, canTrigger }) {
+    const [open, setOpen] = useState(false);
+    const { data, setData, post, processing, errors } = useForm({ notes: '' });
+
+    const submit = (e) => {
+        e.preventDefault();
+        post(route('risk.loss-events.trigger-reassessment', event.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setOpen(false);
+                setData('notes', '');
+            },
+        });
+    };
+
+    return (
+        <Card
+            title="Event-Driven RCSA Reassessment"
+            actions={
+                canTrigger && !open && (
+                    <button type="button" onClick={() => setOpen(true)} className="btn-secondary text-xs">
+                        {event.reassessment ? 'Re-trigger' : 'Trigger Reassessment'}
+                    </button>
+                )
+            }
+        >
+            {event.reassessment ? (
+                <div className="space-y-2 text-xs">
+                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                        <p className="font-semibold text-amber-900">
+                            Reassessment triggered on {event.reassessment.triggeredAt}
+                        </p>
+                        {event.reassessment.triggeredBy && (
+                            <p className="text-amber-800 mt-0.5">By {event.reassessment.triggeredBy}</p>
+                        )}
+                        {event.reassessment.notes && (
+                            <p className="text-gray-700 mt-1">{event.reassessment.notes}</p>
+                        )}
+                        {event.reassessment.assessment && (
+                            <Link
+                                href={event.reassessment.assessment.url}
+                                className="inline-flex items-center gap-1 mt-2 font-semibold text-[#1A365D] hover:underline"
+                            >
+                                Open {event.reassessment.assessment.ref} ({titleCase(event.reassessment.assessment.status)}) →
+                            </Link>
+                        )}
+                    </div>
+                </div>
+            ) : (
+                <p className="text-xs text-gray-500">
+                    When an incident or loss materially changes exposure, trigger an RCSA reassessment to flag linked risks and initiate a process review.
+                </p>
+            )}
+
+            {open && (
+                <form onSubmit={submit} className="mt-3 space-y-2 border-t border-gray-100 pt-3">
+                    <label className="block text-xs font-medium text-gray-600">Reassessment Justification (optional)</label>
+                    <textarea
+                        rows={2}
+                        value={data.notes}
+                        onChange={(e) => setData('notes', e.target.value)}
+                        placeholder="Why this event materially changes risk exposure…"
+                        className={INPUT}
+                    />
+                    <InputError message={errors.notes} />
+                    <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setOpen(false)} className="btn-secondary text-xs">Cancel</button>
+                        <button type="submit" disabled={processing} className="btn-primary text-xs disabled:opacity-50">
+                            Confirm Trigger
+                        </button>
+                    </div>
+                </form>
+            )}
+        </Card>
+    );
+}
+
 /** Migration Phase 4.3: risk/loss-events/show.blade.php (687 lines of Blade). */
 export default function Show({ event, can = {}, options = {} }) {
     const [tab, setTab] = useState(new URLSearchParams(window.location.search).get('tab') ?? 'details');
     const [editingRca, setEditingRca] = useState(false);
+    const [showLinkIssue, setShowLinkIssue] = useState(false);
+    const linkIssueForm = useForm({ issue_id: '' });
 
     const approveRca = useForm({});
 
@@ -197,11 +399,42 @@ export default function Show({ event, can = {}, options = {} }) {
                 subtitle={`${event.reference}${event.businessUnit ? ` · ${event.businessUnit}` : ''}`}
                 breadcrumbs={[{ label: 'Loss Events', href: route('risk.loss-events.index') }, { label: event.reference }]}
                 actions={
-                    can.update && (
-                        <Link href={route('risk.loss-events.edit', event.id)} className="btn-secondary inline-flex items-center gap-2 text-sm">
-                            <span className="material-symbols-outlined text-lg">edit</span> Amend
-                        </Link>
-                    )
+                    <div className="flex flex-wrap items-center gap-2">
+                        {event.linkedIssue ? (
+                            <Link href={event.linkedIssue.url} className="btn-secondary inline-flex items-center gap-2 text-sm">
+                                <span className="material-symbols-outlined text-lg">bug_report</span>
+                                Issue {event.linkedIssue.reference}
+                            </Link>
+                        ) : (
+                            <>
+                                {can.createIssue && (
+                                    <button
+                                        type="button"
+                                        onClick={() => router.post(route('risk.loss-events.issues.store', event.id))}
+                                        className="btn-secondary inline-flex items-center gap-2 text-sm"
+                                    >
+                                        <span className="material-symbols-outlined text-lg">add_task</span>
+                                        Raise Issue
+                                    </button>
+                                )}
+                                {can.linkIssue && (options.openIssues?.length ?? 0) > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowLinkIssue((v) => !v)}
+                                        className="btn-secondary inline-flex items-center gap-2 text-sm"
+                                    >
+                                        <span className="material-symbols-outlined text-lg">link</span>
+                                        Link Existing Issue
+                                    </button>
+                                )}
+                            </>
+                        )}
+                        {can.update && (
+                            <Link href={route('risk.loss-events.edit', event.id)} className="btn-secondary inline-flex items-center gap-2 text-sm">
+                                <span className="material-symbols-outlined text-lg">edit</span> Amend
+                            </Link>
+                        )}
+                    </div>
                 }
             />
 
@@ -210,7 +443,47 @@ export default function Show({ event, can = {}, options = {} }) {
                 <span className={`badge ${severityTone(event.severity)}`}>{titleCase(event.severity)}</span>
                 {event.isNearMiss && <span className="badge bg-blue-100 text-blue-700">Near miss</span>}
                 {event.isRegulatoryReportable && <span className="badge bg-red-100 text-red-700">Regulatory reportable</span>}
+                {event.reassessment && <span className="badge bg-amber-100 text-amber-800">RCSA Reassessment Triggered</span>}
             </div>
+
+            {showLinkIssue && !event.linkedIssue && (
+                <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            linkIssueForm.post(route('risk.loss-events.link-issue', event.id), {
+                                preserveScroll: true,
+                                onSuccess: () => setShowLinkIssue(false),
+                            });
+                        }}
+                        className="flex flex-wrap items-end gap-3"
+                    >
+                        <div className="flex-1 min-w-[16rem]">
+                            <label className="block text-xs font-medium text-gray-600 mb-1">Select Existing Open Issue</label>
+                            <select
+                                value={linkIssueForm.data.issue_id}
+                                onChange={(e) => linkIssueForm.setData('issue_id', e.target.value)}
+                                className={INPUT}
+                                required
+                            >
+                                <option value="">Choose an issue…</option>
+                                {(options.openIssues ?? []).map((iss) => (
+                                    <option key={iss.id} value={iss.id}>
+                                        {iss.reference} — {iss.title} ({titleCase(iss.status)})
+                                    </option>
+                                ))}
+                            </select>
+                            <InputError message={linkIssueForm.errors.issue_id} className="mt-1" />
+                        </div>
+                        <button type="submit" disabled={linkIssueForm.processing || !linkIssueForm.data.issue_id} className="btn-primary text-sm disabled:opacity-50">
+                            Link Issue
+                        </button>
+                        <button type="button" onClick={() => setShowLinkIssue(false)} className="btn-secondary text-sm">
+                            Cancel
+                        </button>
+                    </form>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
                 <KpiCard title="Gross Loss" value={naira(event.grossLoss, event.currency)} icon="trending_down" color="danger" />
@@ -270,6 +543,20 @@ export default function Show({ event, can = {}, options = {} }) {
                                 <Row label="Date of loss">{event.dateOfLoss ?? '—'}</Row>
                                 <Row label="Discovered">{event.dateDiscovered ?? '—'}</Row>
                                 <Row label="Business unit">{event.businessUnit ?? '—'}</Row>
+                                <Row label="Process">
+                                    {event.process ? (
+                                        <Link href={event.process.url} className="text-[#1A365D] hover:underline">
+                                            {event.process.code} — {event.process.name}
+                                        </Link>
+                                    ) : '—'}
+                                </Row>
+                                {event.incident && (
+                                    <Row label="Source incident">
+                                        <Link href={event.incident.url} className="text-[#1A365D] hover:underline">
+                                            {event.incident.ref}
+                                        </Link>
+                                    </Row>
+                                )}
                                 <Row label="Reported by">{event.reporter ?? '—'}</Row>
                                 <Row label="Basel category">{titleCase(event.baselCategory)}</Row>
                                 <Row label="CBN category">{titleCase(event.cbnCategory)}</Row>
@@ -287,16 +574,9 @@ export default function Show({ event, can = {}, options = {} }) {
                             </dl>
                         </Card>
 
-                        <Card title="Linked Risk">
-                            {event.risk ? (
-                                <Link href={event.risk.url} className="block p-3 bg-blue-50 rounded-lg hover:bg-blue-100">
-                                    <p className="text-sm font-semibold text-[#1A365D]">{event.risk.code}</p>
-                                    <p className="text-xs text-gray-600 mt-1">{event.risk.title}</p>
-                                </Link>
-                            ) : (
-                                <p className="text-sm text-gray-400">Not linked to the register</p>
-                            )}
-                        </Card>
+                        <EventMappingsCard event={event} options={options} canSync={Boolean(can.syncMappings)} />
+
+                        <ReassessmentCard event={event} canTrigger={Boolean(can.triggerReassessment)} />
                     </div>
                 </div>
             )}

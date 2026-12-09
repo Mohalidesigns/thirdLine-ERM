@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@thirdline/ui/Components/PageHeader';
 import StatusBadge from '@thirdline/ui/Components/StatusBadge';
@@ -14,15 +14,18 @@ import tryRoute from '@thirdline/ui/lib/tryRoute';
  * — "Not scored" rather than 0.0 — because an unscored vendor does not have a
  * residual risk of nought and the product's standard §5 forbids showing one.
  */
-export default function Show({ thirdParty, engagements = [], certificates = null, can = {} }) {
+export default function Show({ thirdParty, engagements = [], certificates = null, portalAccess = null, can = {} }) {
     const [tab, setTab] = useState('overview');
     const editUrl = tryRoute('tprm.third-parties.edit', thirdParty.uuid);
     const intakeUrl = tryRoute('tprm.intake.create');
+
+    const portalCount = (portalAccess?.users?.length ?? 0) + (portalAccess?.invitations?.filter((i) => i.status === 'pending')?.length ?? 0);
 
     const tabs = [
         ['overview', 'Overview'],
         ['engagements', `Engagements (${engagements.length})`],
         ['contacts', `Contacts & Ownership (${(thirdParty.contacts?.length ?? 0) + (thirdParty.ownership?.length ?? 0)})`],
+        ['portal', `Portal Access (${portalCount})`],
         ['locations', `Locations (${thirdParty.locations?.length ?? 0})`],
     ];
 
@@ -195,6 +198,10 @@ export default function Show({ thirdParty, engagements = [], certificates = null
                 </div>
             )}
 
+            {tab === 'portal' && (
+                <PortalAccessTab portalAccess={portalAccess} canInvite={Boolean(can.edit)} />
+            )}
+
             {tab === 'locations' && (
                 <div className="card p-5">
                     {thirdParty.locations?.length ? (
@@ -350,6 +357,144 @@ function Field({ label, value, warnIfEmpty = false }) {
             <dd className={`mt-0.5 ${empty && warnIfEmpty ? 'font-medium text-amber-700' : 'text-gray-900'}`}>
                 {empty ? (warnIfEmpty ? 'Not assigned' : '—') : value}
             </dd>
+        </div>
+    );
+}
+
+function PortalAccessTab({ portalAccess, canInvite }) {
+    const users = portalAccess?.users ?? [];
+    const invitations = portalAccess?.invitations ?? [];
+    const roles = portalAccess?.roles ?? ['responder', 'admin'];
+    const { data, setData, post, processing, errors, reset } = useForm({
+        email: '',
+        role: roles[0] ?? 'responder',
+    });
+
+    const submit = (e) => {
+        e.preventDefault();
+        if (!portalAccess?.invite_url) return;
+        post(portalAccess.invite_url, {
+            preserveScroll: true,
+            onSuccess: () => reset('email'),
+        });
+    };
+
+    return (
+        <div className="space-y-6">
+            {canInvite && portalAccess?.invite_url && (
+                <div className="card p-5">
+                    <h3 className="text-sm font-semibold text-gray-900">Invite to Vendor Portal</h3>
+                    <p className="mt-1 text-xs text-gray-500">
+                        Emails a single-use registration link so the vendor contact can set their password, enrol MFA,
+                        and respond to assessments.
+                    </p>
+                    <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-3">
+                        <div className="min-w-[260px] flex-1">
+                            <label className="form-label">Vendor contact email</label>
+                            <input
+                                type="email"
+                                required
+                                value={data.email}
+                                onChange={(e) => setData('email', e.target.value)}
+                                placeholder="security@vendor.com"
+                                className="form-input mt-1 w-full"
+                            />
+                            {errors.email && <p className="form-error">{errors.email}</p>}
+                        </div>
+                        <div className="w-40">
+                            <label className="form-label">Portal role</label>
+                            <select
+                                value={data.role}
+                                onChange={(e) => setData('role', e.target.value)}
+                                className="form-select mt-1 w-full capitalize"
+                            >
+                                {roles.map((r) => (
+                                    <option key={r} value={r}>
+                                        {r}
+                                    </option>
+                                ))}
+                            </select>
+                            {errors.role && <p className="form-error">{errors.role}</p>}
+                        </div>
+                        <button type="submit" disabled={processing} className="btn-primary text-sm">
+                            {processing ? 'Sending...' : 'Send invitation'}
+                        </button>
+                    </form>
+                    {portalAccess?.sign_in_url && (
+                        <p className="mt-3 text-xs text-gray-500">
+                            Returning vendor sign-in URL:{' '}
+                            <a
+                                href={portalAccess.sign_in_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-blue-700 hover:underline"
+                            >
+                                {portalAccess.sign_in_url}
+                            </a>
+                        </p>
+                    )}
+                </div>
+            )}
+
+            <div className="card p-5">
+                <h3 className="text-sm font-semibold text-gray-900">Active portal users ({users.length})</h3>
+                {users.length === 0 ? (
+                    <p className="mt-2 text-sm text-gray-500">No vendor contacts have registered yet.</p>
+                ) : (
+                    <table className="data-table mt-3">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Status</th>
+                                <th>MFA</th>
+                                <th>Last login</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {users.map((u) => (
+                                <tr key={u.id}>
+                                    <td className="font-medium text-gray-900">{u.name}</td>
+                                    <td className="font-mono text-xs text-gray-700">{u.email}</td>
+                                    <td><StatusBadge status={u.status} /></td>
+                                    <td className="capitalize text-xs text-gray-600">{u.mfa_method ?? 'email'}</td>
+                                    <td className="text-xs text-gray-500">{u.last_login_at ?? 'Never'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </div>
+
+            <div className="card p-5">
+                <h3 className="text-sm font-semibold text-gray-900">Invitations ({invitations.length})</h3>
+                {invitations.length === 0 ? (
+                    <p className="mt-2 text-sm text-gray-500">No portal invitations sent yet.</p>
+                ) : (
+                    <table className="data-table mt-3">
+                        <thead>
+                            <tr>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Sent</th>
+                                <th>Expires</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {invitations.map((inv) => (
+                                <tr key={inv.id}>
+                                    <td className="font-mono text-xs text-gray-800">{inv.email}</td>
+                                    <td className="capitalize text-xs text-gray-600">{inv.role}</td>
+                                    <td><StatusBadge status={inv.status} /></td>
+                                    <td className="text-xs text-gray-500">{inv.sent_at ?? '—'}</td>
+                                    <td className="text-xs text-gray-500">{inv.expires_at ?? '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </div>
         </div>
     );
 }

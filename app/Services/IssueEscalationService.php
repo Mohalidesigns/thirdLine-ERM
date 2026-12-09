@@ -149,6 +149,150 @@ class IssueEscalationService
     }
 
     /**
+     * Phase E (#39): Notify responsible owners of overdue and open high/critical priority issues,
+     * even when no custom tenant escalation rule has been configured.
+     */
+    public function notifyOwnersOfOverdueAndHighPriority(int $organizationId): int
+    {
+        $issues = Issue::where('organization_id', $organizationId)
+            ->whereIn('issue_status', ['OPEN', 'IN_PROGRESS', 'OVERDUE', 'REOPENED'])
+            ->whereNotNull('responsible_owner_id')
+            ->where(function ($q) {
+                $q->whereIn('priority', ['critical', 'high'])
+                    ->orWhere(function ($overdue) {
+                        $overdue->whereNotNull('remediation_due_date')
+                            ->whereDate('remediation_due_date', '<', now());
+                    });
+            })
+            ->with('responsibleOwner:id,name,is_active')
+            ->get();
+
+        $notified = 0;
+
+        foreach ($issues as $issue) {
+            $owner = $issue->responsibleOwner;
+            if (! $owner || ! $owner->is_active) {
+                continue;
+            }
+
+            $isOverdue = $issue->is_overdue;
+            $daysOverdue = $isOverdue && $issue->remediation_due_date
+                ? (int) $issue->remediation_due_date->startOfDay()->diffInDays(now()->startOfDay())
+                : 0;
+
+            $subject = $isOverdue
+                ? "Overdue Issue Reminder ({$daysOverdue}d overdue): {$issue->issue_reference}"
+                : "High-Priority Issue Reminder ({$issue->priority}): {$issue->issue_reference}";
+
+            $body = $isOverdue
+                ? "Issue '{$issue->title}' is {$daysOverdue} days overdue (priority: {$issue->priority}). Please update remediation progress or submit evidence."
+                : "High-priority issue '{$issue->title}' ({$issue->priority}) requires active remediation tracking.";
+
+            try {
+                NotificationService::sendMany(
+                    organizationId: (int) $issue->organization_id,
+                    userIds: [(int) $owner->id],
+                    type: 'issue_owner_reminder',
+                    subject: $subject,
+                    body: $body,
+                    metadata: [
+                        'entity_type' => 'issue',
+                        'entity_id' => $issue->id,
+                        'priority' => $issue->priority,
+                        'is_overdue' => $isOverdue,
+                        'days_overdue' => $daysOverdue,
+                    ],
+                    actionUrl: "/risk/issues/{$issue->id}",
+                    priority: ($isOverdue || $issue->priority === 'critical') ? 'critical' : 'high',
+                    category: 'issue',
+                );
+                $notified++;
+            } catch (\Throwable $e) {
+                logger()->warning('Could not notify issue owner', ['issue_id' => $issue->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return $notified;
+    }
+
+    /**
+     * Phase E (#39): Manually escalate an issue by one level, logging the escalation
+     * and notifying the responsible owner (and target role if provided).
+     */
+    public function escalateManually(Issue $issue, User $actor, string $reason, ?string $escalatedToRole = null): IssueEscalationLog
+    {
+        $nextLevel = min(((int) ($issue->current_escalation_level ?? 0)) + 1, self::MAX_LEVEL);
+        $role = $escalatedToRole ?: 'risk_manager';
+
+        $log = IssueEscalationLog::create([
+            'issue_id' => $issue->id,
+            'escalation_level' => $nextLevel,
+            'escalated_to_role' => $role,
+            'is_auto' => false,
+            'reason' => $reason,
+            'escalated_at' => now(),
+        ]);
+
+        $issue->update(['current_escalation_level' => $nextLevel]);
+
+        \App\Models\IssueProgressUpdate::create([
+            'issue_id' => $issue->id,
+            'update_type' => 'escalation',
+            'content' => "Manually escalated to Level {$nextLevel} ({$role}) by {$actor->name}: {$reason}",
+            'created_by' => $actor->id,
+        ]);
+
+        $daysOverdue = $issue->is_overdue && $issue->remediation_due_date
+            ? (int) $issue->remediation_due_date->startOfDay()->diffInDays(now()->startOfDay())
+            : 0;
+
+        $this->notifyOwner($issue, $nextLevel, $daysOverdue);
+        if ($escalatedToRole !== null) {
+            $this->announce($issue, $escalatedToRole, $nextLevel, $daysOverdue);
+        }
+
+        return $log;
+    }
+
+    private function notifyOwner(Issue $issue, int $level, int $daysOverdue): void
+    {
+        if (! $issue->responsible_owner_id) {
+            return;
+        }
+
+        try {
+            $owner = User::where('id', $issue->responsible_owner_id)
+                ->where('organization_id', $issue->organization_id)
+                ->where('is_active', true)
+                ->first();
+
+            if (! $owner) {
+                return;
+            }
+
+            NotificationService::sendMany(
+                organizationId: (int) $issue->organization_id,
+                userIds: [(int) $owner->id],
+                type: 'issue_escalated',
+                subject: "Your Issue Was Escalated to Level {$level}: {$issue->issue_reference}",
+                body: $daysOverdue > 0
+                    ? "Issue '{$issue->title}' is {$daysOverdue} days overdue and has been escalated to Level {$level}."
+                    : "Issue '{$issue->title}' has been escalated to Level {$level}.",
+                metadata: [
+                    'entity_type' => 'issue',
+                    'entity_id' => $issue->id,
+                    'escalation_level' => $level,
+                ],
+                actionUrl: "/risk/issues/{$issue->id}",
+                priority: $level >= 2 ? 'critical' : 'high',
+                category: 'issue',
+            );
+        } catch (\Throwable $e) {
+            logger()->warning('Could not notify escalated issue owner', ['issue_id' => $issue->id, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
      * Tell the department's KRI contacts, up to the tier reached. Inactive users
      * are not notified. With nobody to tell, fall back to the matched rule's role
      * (today's behaviour) when there was one; otherwise log.

@@ -407,6 +407,15 @@ class KriService
             ['notes' => $validated['notes'] ?? null, 'entered_by' => $actorId],
         );
 
+        app(KriGovernanceService::class)->recordRevision(
+            $kri,
+            $result['value'],
+            $result['period'],
+            $actorId,
+            null,
+            $validated['notes'] ?? null,
+        );
+
         $kri->refresh();
 
         AuditTrailService::recordChanges($kri, $original);

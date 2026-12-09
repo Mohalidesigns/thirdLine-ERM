@@ -2,9 +2,12 @@
 
 namespace App\Services\Reporting;
 
+use App\Models\Issue;
 use App\Models\KeyRiskIndicator;
 use App\Models\LossEvent;
+use App\Models\Rcsa\RcsaAssessment;
 use App\Models\Risk;
+use App\Services\Processes\ProcessCoverageAnalyticsService;
 use App\Services\RiskAppetiteService;
 use Illuminate\Support\Carbon;
 use ThirdLine\Platform\Tenancy\TenantContext;
@@ -42,7 +45,10 @@ class ExecutiveReportService
     /** How many months the trend chart covers. */
     private const TREND_MONTHS = 12;
 
-    public function __construct(private readonly BoardReportService $board) {}
+    public function __construct(
+        private readonly BoardReportService $board,
+        private readonly ProcessCoverageAnalyticsService $processCoverage,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -162,12 +168,45 @@ class ExecutiveReportService
             'values' => [$kriGreen, $kriAmber, $kriRed],
         ];
 
+        // Phase H: Process-driven ERM, RCSA, and Issues governance snapshot for CRO management reporting.
+        $coverage = $this->processCoverage->coverageMatrix($orgId);
+        $topBlindSpotProcesses = array_values(array_slice(
+            array_filter($coverage['matrix'], fn (array $row) => $row['blind_spots'] !== [] || $row['open_issues_count'] > 0 || $row['breaching_kris_count'] > 0),
+            0,
+            5
+        ));
+        $processCoverage = [
+            'summary' => $coverage['summary'],
+            'attention_processes' => $topBlindSpotProcesses,
+        ];
+
+        $rcsaTotal = RcsaAssessment::where('organization_id', $orgId)->count();
+        $rcsaCompleted = RcsaAssessment::where('organization_id', $orgId)
+            ->whereIn('status', ['approved', 'closed'])->count();
+        $rcsaInProgress = $rcsaTotal - $rcsaCompleted;
+        $rcsaSummary = [
+            'total' => $rcsaTotal,
+            'completed' => $rcsaCompleted,
+            'in_progress' => $rcsaInProgress,
+            'completion_pct' => $rcsaTotal > 0 ? round(($rcsaCompleted / $rcsaTotal) * 100, 1) : null,
+        ];
+
+        $openIssuesCount = Issue::where('organization_id', $orgId)
+            ->whereIn('issue_status', ['OPEN', 'IN_PROGRESS', 'OVERDUE'])->count();
+        $overdueIssuesCount = Issue::where('organization_id', $orgId)
+            ->where('issue_status', 'OVERDUE')->count();
+        $issuesSummary = [
+            'open' => $openIssuesCount,
+            'overdue' => $overdueIssuesCount,
+        ];
+
         return compact(
             'totalRisks', 'criticalRisks', 'financialExposure', 'treatmentCompletion',
             'kriBreaches', 'appetiteStatus', 'kriGreen', 'kriAmber', 'kriRed',
             'topRisks', 'period',
             'categoryChartData', 'ratingChartData', 'trendChartData',
-            'exposureChartData', 'kriStatusChartData'
+            'exposureChartData', 'kriStatusChartData',
+            'processCoverage', 'rcsaSummary', 'issuesSummary'
         );
     }
 

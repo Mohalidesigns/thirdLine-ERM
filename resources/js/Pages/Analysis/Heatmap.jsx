@@ -70,6 +70,7 @@ export default function Heatmap({
     filters = {},
     businessUnits = [],
     categories = [],
+    processes = [],
 }) {
     const apply = (patch) =>
         router.get(route('risk.analysis.heatmap'), { view_type: viewType, ...filters, ...patch }, {
@@ -139,6 +140,24 @@ export default function Heatmap({
                             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
                     </div>
+                    {processes.length > 0 && (
+                        <div className="w-64">
+                            <label htmlFor="business_process_id" className="text-xs text-gray-500">Business Process</label>
+                            <select
+                                id="business_process_id"
+                                value={filters.business_process_id ?? ''}
+                                onChange={(e) => apply({ business_process_id: e.target.value || null })}
+                                className={SELECT}
+                            >
+                                <option value="">All processes</option>
+                                {processes.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.code} — {p.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
                 </div>
 
                 <div className="overflow-x-auto">

@@ -8,31 +8,23 @@ import TierBadge from '@/Components/Tprm/TierBadge';
 
 /**
  * The Engagement Workspace — "the most important screen" (TRD §11).
- *
- * Phase 1 builds the tabs that have something behind them: Summary, Inherent
- * Risk and the score history. The rest — due diligence, assessments, contracts,
- * obligations, findings, monitoring, exit — are listed and marked as arriving
- * with their phase.
- *
- * THEY ARE MARKED "ARRIVES IN PHASE N" RATHER THAN SHOWN EMPTY. An empty
- * Findings tab says this engagement has no findings; a tab that says the
- * module is not built yet says something entirely different, and only one of
- * them is true.
  */
-const PENDING_TABS = [
-    ['Due Diligence', 'Phase 6'],
-    ['Assessments', 'Phase 2'],
-    ['Contracts & Clauses', 'Phase 4'],
-    ['Obligations & SLAs', 'Phase 4'],
-    ['Connections & Access', 'Phase 7'],
-    ['Sub-processors', 'Phase 7'],
-    ['Monitoring', 'Phase 6'],
-    ['Exit Plan', 'Phase 9'],
-];
-
-export default function Show({ engagement, derivation, inherentVersion, history = [], score = null, findings = [], can = {} }) {
+export default function Show({
+    engagement,
+    derivation,
+    inherentVersion,
+    history = [],
+    score = null,
+    findings = [],
+    assessments = [],
+    assessmentTemplates = [],
+    issueAssessmentUrl = null,
+    moduleLinks = [],
+    can = {},
+}) {
     const [tab, setTab] = useState('summary');
     const [overriding, setOverriding] = useState(false);
+    const [issuingAssessment, setIssuingAssessment] = useState(false);
 
     return (
         <AppLayout title={engagement.reference}>
@@ -67,6 +59,7 @@ export default function Show({ engagement, derivation, inherentVersion, history 
                         {[
                             ['summary', 'Summary'],
                             ['inherent', 'Inherent Risk'],
+                            ['assessments', `Assessments (${assessments.length})`],
                             ['findings', `Findings (${findings.length})`],
                             ['history', 'Score History'],
                         ].map(([key, label]) => (
@@ -169,6 +162,63 @@ export default function Show({ engagement, derivation, inherentVersion, history 
                                 <p className="text-sm text-gray-500">
                                     This engagement has not been tiered yet.
                                 </p>
+                            )}
+                        </div>
+                    )}
+
+                    {tab === 'assessments' && (
+                        <div className="card p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900">Vendor assessments</h3>
+                                    <p className="mt-0.5 text-xs text-gray-500">
+                                        Scoped questionnaires issued to the vendor for this engagement.
+                                    </p>
+                                </div>
+                                {can.issueAssessment && issueAssessmentUrl && assessmentTemplates.length > 0 && !issuingAssessment && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIssuingAssessment(true)}
+                                        className="btn-primary text-xs"
+                                    >
+                                        Issue Assessment
+                                    </button>
+                                )}
+                            </div>
+
+                            {issuingAssessment && issueAssessmentUrl && (
+                                <IssueAssessmentForm
+                                    engagementId={engagement.id}
+                                    templates={assessmentTemplates}
+                                    postUrl={issueAssessmentUrl}
+                                    onClose={() => setIssuingAssessment(false)}
+                                />
+                            )}
+
+                            {assessments.length === 0 ? (
+                                <p className="text-sm text-gray-500">
+                                    No assessments issued against this engagement yet.
+                                </p>
+                            ) : (
+                                <ul className="divide-y divide-gray-100">
+                                    {assessments.map((item) => (
+                                        <li key={item.id} className="py-2.5 text-sm">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <a href={item.url} className="text-blue-700 hover:underline">
+                                                    <span className="font-mono text-xs">{item.reference}</span>
+                                                    {' — '}{item.template_name}
+                                                </a>
+                                                <span className="flex items-center gap-2 text-xs">
+                                                    <span className="capitalize text-gray-500">{item.assessment_type}</span>
+                                                    <StatusBadge status={item.status} label={item.status_label} />
+                                                </span>
+                                            </div>
+                                            {item.due_at && (
+                                                <p className="mt-0.5 text-xs text-gray-500">Due {item.due_at}</p>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
                             )}
                         </div>
                     )}
@@ -292,27 +342,102 @@ export default function Show({ engagement, derivation, inherentVersion, history 
                         </div>
                     )}
 
-                    <div className="card p-5">
-                        <h3 className="text-sm font-semibold text-gray-900">Not yet available</h3>
-                        <p className="form-hint">
-                            These tabs arrive with the phase that builds them. They are listed so the
-                            workspace shows what is missing rather than showing an empty tab, which
-                            would read as “nothing to see”.
-                        </p>
-                        <ul className="mt-3 space-y-1.5 text-xs">
-                            {PENDING_TABS.map(([label, phase]) => (
-                                <li key={label} className="flex items-center justify-between text-gray-600">
-                                    <span>{label}</span>
-                                    <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">
-                                        {phase}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
+                    {moduleLinks.length > 0 && (
+                        <div className="card p-5">
+                            <h3 className="text-sm font-semibold text-gray-900">Engagement modules</h3>
+                            <p className="form-hint">
+                                Jump directly to due diligence, SLAs, access controls, contracts, monitoring, and exit readiness.
+                            </p>
+                            <ul className="mt-3 space-y-1.5 text-xs">
+                                {moduleLinks.map((mod) => (
+                                    <li key={mod.label} className="flex items-center justify-between">
+                                        <a href={mod.url} className="font-medium text-blue-700 hover:underline">
+                                            {mod.label}
+                                        </a>
+                                        <span className="text-gray-400">→</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
                 </div>
             </div>
         </AppLayout>
+    );
+}
+
+function IssueAssessmentForm({ engagementId, templates, postUrl, onClose }) {
+    const defaultDue = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    const { data, setData, post, processing, errors } = useForm({
+        engagement_id: engagementId,
+        template_id: templates[0]?.id ?? '',
+        assessment_type: 'initial',
+        due_at: defaultDue,
+    });
+
+    const submit = (event) => {
+        event.preventDefault();
+        post(postUrl, {
+            preserveScroll: true,
+            onSuccess: onClose,
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="rounded-lg border border-blue-200 bg-blue-50/50 p-4 space-y-3 text-sm">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                    <label className="form-label">Questionnaire template</label>
+                    <select
+                        aria-label="Questionnaire template"
+                        value={data.template_id}
+                        onChange={(e) => setData('template_id', e.target.value)}
+                        className="form-select mt-1"
+                    >
+                        {templates.map((tpl) => (
+                            <option key={tpl.id} value={tpl.id}>
+                                {tpl.name} {tpl.version ? `(v${tpl.version})` : ''}
+                            </option>
+                        ))}
+                    </select>
+                    {errors.template_id && <p className="form-error">{errors.template_id}</p>}
+                </div>
+                <div>
+                    <label className="form-label">Type</label>
+                    <select
+                        aria-label="Assessment type"
+                        value={data.assessment_type}
+                        onChange={(e) => setData('assessment_type', e.target.value)}
+                        className="form-select mt-1"
+                    >
+                        <option value="initial">Initial</option>
+                        <option value="annual">Annual</option>
+                        <option value="ad_hoc">Ad hoc</option>
+                        <option value="reassessment">Reassessment</option>
+                    </select>
+                    {errors.assessment_type && <p className="form-error">{errors.assessment_type}</p>}
+                </div>
+            </div>
+            <div>
+                <label className="form-label">Due date</label>
+                <input
+                    aria-label="Due date"
+                    type="date"
+                    value={data.due_at}
+                    onChange={(e) => setData('due_at', e.target.value)}
+                    className="form-input mt-1 max-w-xs"
+                />
+                {errors.due_at && <p className="form-error">{errors.due_at}</p>}
+            </div>
+            <div className="flex gap-2">
+                <button type="submit" disabled={processing} className="btn-primary text-xs">
+                    {processing ? 'Scoping...' : 'Scope & Create Assessment'}
+                </button>
+                <button type="button" onClick={onClose} className="btn-secondary text-xs">
+                    Cancel
+                </button>
+            </div>
+        </form>
     );
 }
 

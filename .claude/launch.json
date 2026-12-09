@@ -11,6 +11,15 @@
             ],
             "port": 8123,
             "autoPort": true
+        },
+        {
+            "name": "portal-invites",
+            "runtimeExecutable": "sh",
+            "runtimeArgs": [
+                "-c",
+                "cd /Users/mac/Developer/devs/laravel/grcsuite/riskerm/.claude/worktrees/portal-invites && export PATH=\"/Users/mac/Library/Application Support/Herd/bin:$PATH\" && php artisan serve --host=127.0.0.1 --port=8124"
+            ],
+            "port": 8124
         }
     ]
 }

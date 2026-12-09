@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Rcsa\UpdateActionPlanProgressRequest;
 use App\Models\Rcsa\RcsaActionPlan;
 use App\Models\Rcsa\RcsaCycle;
+use App\Services\Issues\IssueIntegrationService;
 use App\Services\Rcsa\RcsaActionPlanService;
 use App\Support\Rcsa\RcsaScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 /**
@@ -64,6 +66,18 @@ class ActionPlanController extends Controller
             'is_overdue' => $plan->isOverdue(),
             'days_until_due' => $plan->daysUntilDue(),
             'completion_evidence' => $plan->completion_evidence,
+            'evidence_attachments' => collect(is_array($plan->evidence_attachments) ? $plan->evidence_attachments : [])->map(fn (array $att) => [
+                'id' => $att['id'] ?? null,
+                'file_name' => $att['file_name'] ?? 'attachment',
+                'file_size_bytes' => $att['file_size_bytes'] ?? 0,
+                'uploaded_by_name' => $att['uploaded_by_name'] ?? null,
+                'uploaded_at' => $att['uploaded_at'] ?? null,
+                'download_url' => isset($att['id'])
+                    ? route('rcsa.action-plans.evidence.download', [$plan, $att['id']])
+                    : null,
+            ])->all(),
+            'issue_id' => $plan->issue_id,
+            'issue_url' => $plan->issue_id ? route('risk.issues.show', $plan->issue_id) : null,
             'closed_at' => $plan->closed_at?->toDateTimeString(),
             'verified_at' => $plan->verified_at?->toDateTimeString(),
             'verified_by' => $plan->getRelationValue('verifiedBy')?->name,
@@ -172,5 +186,47 @@ class ActionPlanController extends Controller
         return back()->with('success', $accepted
             ? 'Verified and closed.'
             : 'Sent back to the owner.');
+    }
+
+    /**
+     * Phase 3: Upload an evidence file to an RCSA Action Plan.
+     */
+    public function uploadEvidence(Request $request, RcsaActionPlan $plan, IssueIntegrationService $integration)
+    {
+        Gate::authorize('update', $plan);
+
+        $request->validate([
+            'file' => ['required', 'file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,csv,png,jpg,jpeg,txt'],
+        ]);
+
+        $entry = $integration->attachEvidenceToRcsaActionPlan($plan, $request->file('file'), $request->user());
+
+        if ($request->wantsJson()) {
+            return response()->json(['evidence' => $entry], 201);
+        }
+
+        return back()->with('success', 'Evidence file uploaded.');
+    }
+
+    /**
+     * Phase 3: Download an uploaded evidence file from an RCSA Action Plan.
+     */
+    public function downloadEvidence(RcsaActionPlan $plan, string $evidenceId)
+    {
+        Gate::authorize('view', $plan);
+
+        $attachments = is_array($plan->evidence_attachments) ? $plan->evidence_attachments : [];
+        $match = collect($attachments)->firstWhere('id', $evidenceId);
+
+        if (! is_array($match) || empty($match['storage_path'])) {
+            abort(404, 'Evidence attachment not found.');
+        }
+
+        $disk = Storage::disk('local');
+        if (! $disk->exists($match['storage_path'])) {
+            abort(404, 'File not found.');
+        }
+
+        return $disk->download($match['storage_path'], $match['file_name'] ?? 'evidence');
     }
 }

@@ -11,7 +11,9 @@ use App\Http\Requests\LossEvents\SubmitLossEventApprovalRequest;
 use App\Http\Requests\LossEvents\UpdateLossEventRequest;
 use App\Http\Requests\LossEvents\UpdateLossEventStatusRequest;
 use App\Http\Requests\LossEvents\UploadLossEventAttachmentRequest;
+use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use App\Models\Issue;
 use App\Models\LossEvent;
 use App\Models\LossEventApproval;
 use App\Models\LossEventAttachment;
@@ -20,6 +22,7 @@ use App\Models\NearMiss;
 use App\Models\Risk;
 use App\Models\User;
 use App\Presenters\GridPresenter;
+use App\Services\Events\RiskEventUnificationService;
 use App\Services\FileUploadService;
 use App\Services\LossEvents\LossEventDashboardService;
 use App\Services\LossEvents\LossEventService;
@@ -116,13 +119,21 @@ class LossEventController extends Controller
 
         $lossEvent->load([
             'risk',
+            'mappedRisks:id,risk_code,title',
             'businessUnit',
+            'process:id,code,name',
+            'incident:id,incident_ref,title',
+            'linkedIssue:id,issue_reference,title,issue_status',
+            'reassessmentTriggeredBy:id,name',
+            'triggeredRcsaAssessment:id,status',
             'reporter',
             'rca',
             'failedControls.control',
             'approvals.actionedBy',
             'attachments',
         ]);
+
+        $orgId = TenantContext::organizationId();
 
         return Inertia::render('LossEvents/Show', [
             'event' => $this->detail($lossEvent),
@@ -132,13 +143,118 @@ class LossEventController extends Controller
                 'recordRca' => Gate::allows('recordRca', $lossEvent),
                 'approveRca' => Gate::allows('approveRca', $lossEvent),
                 'approve' => Gate::allows('approve', $lossEvent),
+                'createIssue' => Gate::allows('create', Issue::class),
+                'syncMappings' => Gate::allows('syncMappings', $lossEvent),
+                'linkIssue' => Gate::allows('linkIssue', $lossEvent),
+                'triggerReassessment' => Gate::allows('triggerReassessment', $lossEvent),
             ],
             'options' => [
                 'rcaCategories' => LossEventRca::CATEGORIES,
                 'rcaMethodologies' => LossEventRca::METHODOLOGIES,
                 'statuses' => LossEvent::STATUSES,
+                'risks' => Risk::where('organization_id', $orgId)->orderBy('risk_code')
+                    ->get(['id', 'risk_code', 'title'])
+                    ->map(fn (Risk $r) => ['id' => $r->id, 'code' => $r->risk_code, 'title' => $r->title])->all(),
+                'processes' => BusinessProcess::where('organization_id', $orgId)->orderBy('name')
+                    ->get(['id', 'code', 'name'])
+                    ->map(fn (BusinessProcess $p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name])->all(),
+                'openIssues' => Issue::where('organization_id', $orgId)
+                    ->whereNotIn('issue_status', ['CLOSED', 'CANCELLED'])
+                    ->orderByDesc('id')
+                    ->limit(100)
+                    ->get(['id', 'issue_reference', 'title', 'issue_status'])
+                    ->map(fn (Issue $i) => [
+                        'id' => $i->id,
+                        'reference' => $i->issue_reference,
+                        'title' => $i->title,
+                        'status' => $i->issue_status,
+                    ])->all(),
             ],
         ]);
+    }
+
+    /**
+     * Phase 5: Raise a unified Central Issue from a Loss Event.
+     */
+    public function createIssue(Request $request, LossEvent $lossEvent, RiskEventUnificationService $unification)
+    {
+        Gate::authorize('view', $lossEvent);
+        Gate::authorize('create', Issue::class);
+
+        $validated = $request->validate([
+            'title' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:4000'],
+            'priority' => ['nullable', 'in:LOW,MEDIUM,HIGH,CRITICAL'],
+        ]);
+
+        $issue = $unification->createIssueFromLossEvent($lossEvent, $request->user(), $validated);
+
+        return redirect()->route('risk.issues.show', $issue)
+            ->with('success', "Issue {$issue->issue_reference} linked to loss event {$lossEvent->event_reference}.");
+    }
+
+    /**
+     * Phase G: Sync existing Risk Register & Process mappings for a Loss Event.
+     */
+    public function syncMappings(Request $request, LossEvent $lossEvent, RiskEventUnificationService $unification)
+    {
+        Gate::authorize('syncMappings', $lossEvent);
+
+        $validated = $request->validate([
+            'process_id' => ['nullable', 'integer'],
+            'risk_register_id' => ['nullable', 'integer'],
+            'mapped_risk_ids' => ['nullable', 'array'],
+            'mapped_risk_ids.*' => ['integer'],
+        ]);
+
+        $unification->syncEventMappings($lossEvent, $request->user(), $validated);
+
+        return back()->with('success', "Updated risk and process mappings for {$lossEvent->event_reference}.");
+    }
+
+    /**
+     * Phase G: Link a Loss Event to an existing Central Issue (without creating a duplicate).
+     */
+    public function linkIssue(Request $request, LossEvent $lossEvent, RiskEventUnificationService $unification)
+    {
+        Gate::authorize('linkIssue', $lossEvent);
+
+        $validated = $request->validate([
+            'issue_id' => ['required', 'integer'],
+        ]);
+
+        $issue = Issue::query()
+            ->where('organization_id', TenantContext::organizationId())
+            ->findOrFail($validated['issue_id']);
+
+        $unification->linkLossEventToExistingIssue($lossEvent, $issue, $request->user());
+
+        return back()->with('success', "Linked loss event {$lossEvent->event_reference} to issue {$issue->issue_reference}.");
+    }
+
+    /**
+     * Phase G: Trigger an event-driven RCSA reassessment for impacted process/risks.
+     */
+    public function triggerReassessment(Request $request, LossEvent $lossEvent, RiskEventUnificationService $unification)
+    {
+        Gate::authorize('triggerReassessment', $lossEvent);
+
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $result = $unification->triggerRcsaReassessment(
+            $lossEvent,
+            $request->user(),
+            $validated['notes'] ?? null,
+        );
+
+        $assessment = $result['assessment'];
+        $msg = $assessment
+            ? "RCSA reassessment RCSA-#{$assessment->id} initiated from {$lossEvent->event_reference}."
+            : "Linked risks flagged for reassessment from {$lossEvent->event_reference}.";
+
+        return back()->with('success', $msg);
     }
 
     /**
@@ -723,6 +839,8 @@ class LossEventController extends Controller
                 ->map(fn (Risk $risk) => ['id' => $risk->id, 'code' => $risk->risk_code, 'title' => $risk->title])->all(),
             'businessUnits' => BusinessUnit::where('organization_id', $orgId)->orderBy('name')->get()
                 ->map(fn (BusinessUnit $unit) => ['id' => $unit->id, 'name' => $unit->name])->all(),
+            'processes' => BusinessProcess::where('organization_id', $orgId)->orderBy('name')->get()
+                ->map(fn (BusinessProcess $process) => ['id' => $process->id, 'code' => $process->code, 'name' => $process->name])->all(),
             'users' => User::where('organization_id', $orgId)->orderBy('name')->get()
                 ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name])->all(),
             'options' => [
@@ -750,6 +868,7 @@ class LossEventController extends Controller
             'date_of_loss' => $event->date_of_loss?->toDateString(),
             'date_discovered' => $event->date_discovered?->toDateString(),
             'business_unit_id' => $event->business_unit_id,
+            'process_id' => $event->process_id,
             'risk_id' => $event->risk_register_id,
             'basel_event_type' => strtolower((string) $event->basel_l1_category),
             'cbn_loss_category' => $event->cbn_risk_category,
@@ -807,9 +926,46 @@ class LossEventController extends Controller
             'initialRootCause' => $event->initial_root_cause,
             'correctiveActionSummary' => $event->corrective_action_summary,
             'risk' => $event->risk ? [
+                'id' => $event->risk->id,
                 'code' => $event->risk->risk_code,
                 'title' => $event->risk->title,
                 'url' => route('risk.register.show', $event->risk),
+            ] : null,
+            'mappedRisks' => $event->mappedRisks->map(fn (Risk $r) => [
+                'id' => $r->id,
+                'code' => $r->risk_code,
+                'title' => $r->title,
+                'url' => route('risk.register.show', $r),
+            ])->all(),
+            'reassessment' => $event->reassessment_triggered_at ? [
+                'triggeredAt' => $event->reassessment_triggered_at->format('d M Y, H:i'),
+                'triggeredBy' => $event->reassessmentTriggeredBy?->name,
+                'notes' => $event->reassessment_notes,
+                'assessment' => $event->triggeredRcsaAssessment ? [
+                    'id' => $event->triggeredRcsaAssessment->id,
+                    'ref' => 'RCSA-'.$event->triggeredRcsaAssessment->id,
+                    'status' => $event->triggeredRcsaAssessment->status,
+                    'url' => route('rcsa.assessments.show', $event->triggeredRcsaAssessment),
+                ] : null,
+            ] : null,
+            'process' => $event->process ? [
+                'id' => $event->process->id,
+                'code' => $event->process->code,
+                'name' => $event->process->name,
+                'url' => route('risk.processes.show', $event->process),
+            ] : null,
+            'incident' => $event->incident ? [
+                'id' => $event->incident->id,
+                'ref' => $event->incident->incident_ref,
+                'title' => $event->incident->title,
+                'url' => route('risk.incidents.show', $event->incident),
+            ] : null,
+            'linkedIssue' => $event->linkedIssue ? [
+                'id' => $event->linkedIssue->id,
+                'reference' => $event->linkedIssue->issue_reference,
+                'title' => $event->linkedIssue->title,
+                'status' => $event->linkedIssue->issue_status,
+                'url' => route('risk.issues.show', $event->linkedIssue),
             ] : null,
             'rca' => $event->rca ? [
                 'category' => $event->rca->root_cause_category,

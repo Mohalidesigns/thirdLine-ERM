@@ -17,6 +17,7 @@ return [
     'full_org_roles' => [
         'super-admin',
         'chief-risk-officer',
+        'head-of-erm',
         'risk-manager',
         'compliance-officer',
         'board-member',

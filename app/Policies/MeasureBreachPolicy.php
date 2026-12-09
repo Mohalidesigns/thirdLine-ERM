@@ -47,6 +47,24 @@ class MeasureBreachPolicy
         return $this->acknowledge($user, $breach);
     }
 
+    /** Phase F: Record documented breach investigation disposition. */
+    public function recordDisposition(User $user, MeasureBreach $breach): bool
+    {
+        return $this->acknowledge($user, $breach);
+    }
+
+    /** Phase F: Link a breach to an existing Issue rather than duplicating. */
+    public function linkIssue(User $user, MeasureBreach $breach): bool
+    {
+        return $this->acknowledge($user, $breach);
+    }
+
+    /** Phase F: Trigger RCSA risk reassessment from a material KRI breach. */
+    public function triggerReassessment(User $user, MeasureBreach $breach): bool
+    {
+        return $this->acknowledge($user, $breach);
+    }
+
     private function sameTenant(User $user, MeasureBreach $breach): bool
     {
         return (int) $breach->organization_id === (int) $user->organization_id;

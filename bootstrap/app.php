@@ -135,7 +135,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // rewriting `session.cookie` in the container.
             \App\Http\Middleware\Tprm\StartPortalSession::class,
             \Illuminate\View\Middleware\ShareErrorsFromSession::class,
-            \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
+            \App\Http\Middleware\Tprm\ValidatePortalCsrfToken::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\Tprm\HandlePortalInertiaRequests::class,
             \ThirdLine\Platform\Http\Middleware\SetSecurityHeaders::class,

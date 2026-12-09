@@ -6,8 +6,10 @@ use App\Enums\Tprm\RiskTier;
 use App\Grids\GridRegistry;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tprm\OverrideTierRequest;
+use App\Models\Tprm\Assessment;
 use App\Models\Tprm\Engagement;
 use App\Models\Tprm\InherentAssessment;
+use App\Models\Tprm\QuestionnaireTemplate;
 use App\Models\Tprm\ScoreRun;
 use App\Models\Tprm\Waiver;
 use App\Presenters\GridPresenter;
@@ -97,6 +99,43 @@ class EngagementController extends Controller
                 'ruleset_version' => $latestRun->ruleset_version,
             ],
             'findings' => fn () => $this->scoringFindings($engagement),
+            'assessments' => fn () => Assessment::query()
+                ->where('engagement_id', $engagement->getKey())
+                ->with('template:id,name,version')
+                ->orderByDesc('id')
+                ->get()
+                ->map(fn (Assessment $a) => [
+                    'id' => $a->getKey(),
+                    'uuid' => $a->uuid,
+                    'reference' => $a->reference,
+                    'template_name' => $a->template?->name ?? 'Questionnaire',
+                    'assessment_type' => $a->assessment_type,
+                    'status' => $a->status?->value ?? (string) $a->status,
+                    'status_label' => method_exists($a->status, 'label') ? $a->status->label() : ucfirst((string) $a->status),
+                    'due_at' => $a->due_at?->toDateString(),
+                    'url' => route('tprm.assessments.show', $a),
+                ])->values(),
+            'assessmentTemplates' => fn () => QuestionnaireTemplate::query()
+                ->availableTo($engagement->organization_id)
+                ->where('status', QuestionnaireTemplate::STATUS_PUBLISHED)
+                ->orderBy('name')
+                ->get(['id', 'name', 'version'])
+                ->map(fn (QuestionnaireTemplate $t) => [
+                    'id' => $t->getKey(),
+                    'name' => $t->name,
+                    'version' => $t->version,
+                ])->values(),
+            'issueAssessmentUrl' => route('tprm.assessments.store'),
+            'moduleLinks' => [
+                ['label' => 'Due Diligence', 'url' => route('tprm.due-diligence.show', $engagement)],
+                ['label' => 'Obligations & SLAs', 'url' => route('tprm.slas.index', $engagement)],
+                ['label' => 'Connections & Access', 'url' => route('tprm.access.show', $engagement)],
+                ['label' => 'PCI Responsibility Matrix', 'url' => route('tprm.pci-matrix.show', $engagement)],
+                ['label' => 'Contracts & Clauses', 'url' => route('tprm.contracts.index')],
+                ['label' => 'Monitoring & Alerts', 'url' => route('tprm.monitoring.index')],
+                ['label' => 'Sub-processors & Concentration', 'url' => route('tprm.concentration.index')],
+                ['label' => 'Exit Readiness', 'url' => route('tprm.exit.index')],
+            ],
             'inherentVersion' => $current === null ? null : [
                 'version' => $current->version,
                 'ruleset_version' => $current->ruleset_version,
@@ -122,6 +161,7 @@ class EngagementController extends Controller
                 'edit' => $request->user()->can('update', $engagement),
                 'overrideTier' => $request->user()->can('overrideTier', $engagement),
                 'approveIntake' => $request->user()->can('approveIntake', $engagement),
+                'issueAssessment' => $request->user()->can('tprm.assessment.issue'),
             ],
         ]);
     }

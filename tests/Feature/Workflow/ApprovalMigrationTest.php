@@ -56,7 +56,7 @@ class ApprovalMigrationTest extends TestCase
             ->values();
 
         $this->assertSame($expected->all(), $installed->all());
-        $this->assertCount(10, $installed, 'WP-06 ships ten processes; every one must be publishable as drawn.');
+        $this->assertCount(11, $installed, 'WP-06 ships eleven processes (the eleventh is the PRA approval matrix, ADR 0032 D1); every one must be publishable as drawn.');
     }
 
     #[Test]

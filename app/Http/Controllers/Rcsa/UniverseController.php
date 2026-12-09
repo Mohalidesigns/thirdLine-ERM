@@ -13,7 +13,9 @@ use App\Models\BusinessUnit;
 use App\Models\Rcsa\RcsaRegisterControl;
 use App\Models\Rcsa\RcsaRegisterRisk;
 use App\Models\Rcsa\RcsaSystem;
+use App\Models\Risk;
 use App\Models\User;
+use App\Services\Rcsa\RcsaRegisterSyncService;
 use App\Services\Rcsa\RcsaUniverseService;
 use App\Support\Rcsa\RcsaMethodologyTemplate as Template;
 use App\Support\Rcsa\RcsaScope;
@@ -50,6 +52,7 @@ class UniverseController extends Controller
         // they can see at all is the leak §11 is written to close.
         $risks = app(RcsaScope::class)->apply(RcsaRegisterRisk::query(), $request->user())
             ->with([
+                'centralRisk:id,risk_code,title',
                 'businessUnit:id,name,code',
                 'process:id,name',
                 'subProcess:id,name',
@@ -200,6 +203,24 @@ class UniverseController extends Controller
         return back()->with('success', "Process \"{$process->name}\" created.");
     }
 
+    /**
+     * Phase 2 — Live duplicate check against Risk Library & Central Risk Register.
+     */
+    public function checkDuplicates(Request $request, RcsaRegisterSyncService $sync)
+    {
+        Gate::authorize('viewAny', RcsaRegisterRisk::class);
+
+        $statement = trim((string) $request->query('statement', ''));
+
+        if (mb_strlen($statement) < 5) {
+            return response()->json(['duplicates' => []]);
+        }
+
+        return response()->json([
+            'duplicates' => $sync->findPotentialDuplicates($statement, (int) TenantContext::organizationId()),
+        ]);
+    }
+
     /* ------------------------------------------------------------------ */
     /*  Presentation */
     /* ------------------------------------------------------------------ */
@@ -218,6 +239,9 @@ class UniverseController extends Controller
     {
         return [
             'id' => $risk->id,
+            'risk_id' => $risk->risk_id,
+            'central_risk_code' => $risk->getRelationValue('centralRisk')?->risk_code,
+            'central_risk_title' => $risk->getRelationValue('centralRisk')?->title,
             'risk_no' => $risk->risk_no,
 
             // Names for the table, ids for the edit panel. BOTH are needed and
@@ -300,6 +324,13 @@ class UniverseController extends Controller
             'controlTypes' => RcsaRegisterControl::TYPES,
             'controlFrequencies' => RcsaRegisterControl::FREQUENCIES,
             'statuses' => RcsaRegisterRisk::STATUSES,
+            'centralRisks' => Risk::query()
+                ->where('organization_id', $orgId)
+                ->whereNull('deleted_at')
+                ->orderBy('risk_code')
+                ->limit(500)
+                ->get(['id', 'risk_code', 'title', 'business_unit_id', 'process_id'])
+                ->all(),
         ];
     }
 

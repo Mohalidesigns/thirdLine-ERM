@@ -7,6 +7,7 @@ import { assessmentStatusLabel } from "@/lib/labels";
 import FormField from "@thirdline/ui/Components/FormField";
 import { formatScore, pluralise } from "@/lib/rcsa-format";
 import useElementWidth from "@/lib/useElementWidth";
+import ProcessContextBar from "@/Pages/RcsaAssessments/ProcessContextBar";
 
 /**
  * The band colours the workspace uses, so a reviewer reading a residual sees
@@ -82,6 +83,10 @@ export default function Show({
     assessment,
     lines = [],
     summary = {},
+    processProfile = null,
+    movementSummary = null,
+    kriSignals = null,
+    eventSignals = null,
     history = [],
     can = {},
 }) {
@@ -162,6 +167,15 @@ export default function Show({
             }
         >
             <Head title={`Review — ${assessment.business_unit}`} />
+
+            <ProcessContextBar
+                assessmentId={assessment.id}
+                processProfile={processProfile}
+                movementSummary={movementSummary}
+                kriSignals={kriSignals}
+                eventSignals={eventSignals}
+                canAddRisk={false}
+            />
 
             {flash?.success && (
                 <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-4 text-sm font-medium text-green-800">

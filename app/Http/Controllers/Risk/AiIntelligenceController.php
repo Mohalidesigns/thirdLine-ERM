@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Risk;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmergingRisk;
+use App\Services\Governance\RiskIntelligenceService;
 use App\Services\RegulatoryPulseService;
 use App\Services\RiskForecastService;
 use Illuminate\Http\Request;
@@ -36,8 +37,11 @@ class AiIntelligenceController extends Controller
      * Forward view of the risk position, projected from the organisation's own
      * assessment history.
      */
-    public function predictive(Request $request, RiskForecastService $forecasts)
-    {
+    public function predictive(
+        Request $request,
+        RiskForecastService $forecasts,
+        RiskIntelligenceService $intelligence,
+    ) {
         $orgId = TenantContext::organizationId();
 
         $forecast = $forecasts->forecast($orgId);
@@ -100,6 +104,7 @@ class AiIntelligenceController extends Controller
             'improving' => array_values(array_filter($forecast['watchlist'], fn ($w) => $w['delta'] < 0)),
             'inputs' => $forecast['inputs'],
             'asAt' => $forecast['as_at'],
+            'recurringPatterns' => $intelligence->recurringPatterns($orgId),
         ]);
     }
 
@@ -107,7 +112,7 @@ class AiIntelligenceController extends Controller
      * Emerging risk radar, plotted from the organisation's emerging risk
      * register.
      */
-    public function radar(Request $request)
+    public function radar(Request $request, RiskIntelligenceService $intelligence)
     {
         $orgId = TenantContext::organizationId();
 
@@ -172,6 +177,7 @@ class AiIntelligenceController extends Controller
                 ->filter(fn (EmergingRisk $e) => $e->last_reviewed_at !== null
                     && $e->last_reviewed_at->lessThan(now()->subDays(90)))
                 ->count(),
+            'exposureAnomalies' => $intelligence->exposureAnomalies($orgId),
         ]);
     }
 

@@ -72,6 +72,10 @@ return [
             // longest thing any of these tools asks for.
             'long' => ['max_tokens' => 1200, 'timeout' => 90],
 
+            // PRA assessment draft (ADR 0031 §3d): separate timeout budget pinned
+            // to on-prem Ollama granite4:micro (26-69s/call; up to 2 calls).
+            'pra' => ['max_tokens' => 2400, 'timeout' => 120],
+
             /*
              * TPRM evidence extraction — a WHOLE DOCUMENT, not a paragraph,
              * and the only budget here measured against a local model rather

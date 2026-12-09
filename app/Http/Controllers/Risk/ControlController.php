@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Controls\LinkControlRiskRequest;
 use App\Http\Requests\Controls\StoreControlRequest;
 use App\Http\Requests\Controls\UpdateControlRequest;
+use App\Models\BusinessProcess;
 use App\Models\Control;
 use App\Models\Risk;
 use App\Presenters\FormSchemaPresenter;
@@ -120,6 +121,7 @@ class ControlController extends Controller
                     'update' => $user->can('update', $control),
                     'delete' => $user->can('delete', $control),
                     'linkRisk' => $user->can('linkRisk', $control),
+                    'linkProcess' => $user->can('update', $control),
                     'createTest' => $user->can('create', \App\Models\ControlTest::class),
                 ],
             ],
@@ -152,7 +154,7 @@ class ControlController extends Controller
         return Inertia::render('Controls/Edit', array_merge(
             $this->controls->formOptions(),
             [
-                'control' => $this->controls->present($control->load(['controlOwner', 'businessUnit'])),
+                'control' => $this->controls->present($control->load(['controlOwner', 'performer', 'reviewer', 'businessUnit'])),
                 'schema' => $this->schemas->configuredOnly($this->schemas->form('Control', $control)),
             ],
         ));
@@ -219,5 +221,47 @@ class ControlController extends Controller
         $this->controls->unlinkRisk($control, $risk);
 
         return back()->with('success', "Control {$control->control_code} unlinked from risk {$risk->risk_code}.");
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Process mappings (Phase D #28) */
+    /* ------------------------------------------------------------------ */
+
+    public function linkToProcess(Request $request, Control $control)
+    {
+        $this->abortUnlessNodeVisible($control);
+        Gate::authorize('update', $control);
+
+        $orgId = TenantContext::organizationId();
+        $validated = $request->validate([
+            'business_process_id' => [
+                'required',
+                'integer',
+                \Illuminate\Validation\Rule::exists('business_processes', 'id')->where('organization_id', $orgId),
+            ],
+        ]);
+
+        ['process' => $process, 'linked' => $linked] = $this->controls->linkProcess(
+            $control,
+            (int) $validated['business_process_id'],
+            $request->user()?->id,
+        );
+
+        return back()->with(
+            $linked ? 'success' : 'error',
+            $linked
+                ? "Control {$control->control_code} linked to process {$process->code}."
+                : "Control {$control->control_code} is already linked to process {$process->code}.",
+        );
+    }
+
+    public function unlinkFromProcess(Control $control, BusinessProcess $process)
+    {
+        $this->abortUnlessNodeVisible($control);
+        Gate::authorize('update', $control);
+
+        $this->controls->unlinkProcess($control, $process);
+
+        return back()->with('success', "Control {$control->control_code} unlinked from process {$process->code}.");
     }
 }

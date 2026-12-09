@@ -53,9 +53,13 @@ class IssuePolicy
         return $user->can('issue.delete') && $this->withinReach($user, $issue);
     }
 
-    /** Request closure, and accept or reject one. */
+    /** Request closure, and accept or reject one. Enforces maker-checker SoD on closure decisions. */
     public function close(User $user, Issue $issue): bool
     {
+        if ($issue->closure_requested_by !== null && (int) $issue->closure_requested_by === (int) $user->id) {
+            return false;
+        }
+
         return $user->can('issue.close') && $this->withinReach($user, $issue);
     }
 
@@ -72,6 +76,51 @@ class IssuePolicy
     public function recordProgress(User $user, Issue $issue): bool
     {
         return $this->update($user, $issue);
+    }
+
+    /**
+     * Phase E (#35): Approve a proposed remediation action plan.
+     * Enforces Maker-Checker SoD: the proposer or action owner cannot approve their own plan.
+     */
+    public function approveAction(User $user, Issue $issue, \App\Models\IssueRemediationAction $action): bool
+    {
+        if (! $user->can('issue.close') || ! $this->withinReach($user, $issue)) {
+            return false;
+        }
+
+        $proposerId = $action->proposed_by ?? $action->owner_id;
+        if ($proposerId !== null && (int) $proposerId === (int) $user->id) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Phase E (#40): Reopen an issue where remediation was ineffective.
+     */
+    public function reopen(User $user, Issue $issue): bool
+    {
+        return ($user->can('issue.close') || $user->can('issue.edit'))
+            && $this->withinReach($user, $issue);
+    }
+
+    /**
+     * Verify a completed remediation action. Enforces Maker-Checker SoD:
+     * the person who completed (or owns) the action cannot verify it.
+     */
+    public function verifyAction(User $user, Issue $issue, \App\Models\IssueRemediationAction $action): bool
+    {
+        if (! $user->can('issue.close') || ! $this->withinReach($user, $issue)) {
+            return false;
+        }
+
+        $makerId = $action->completed_by ?? $action->owner_id;
+        if ($makerId !== null && (int) $makerId === (int) $user->id) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

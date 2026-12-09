@@ -147,6 +147,7 @@ return [
         // 'GRC-Administrators'   => 'super-admin',
         // 'GRC-Chief-Risk'       => 'chief-risk-officer',
         // 'GRC-Risk-Managers'    => 'risk-manager',
+        // 'GRC-Head-ERM'         => 'head-of-erm',
         // 'GRC-Risk-Owners'      => 'risk-owner',
         // 'GRC-Compliance'       => 'compliance-officer',
         // 'GRC-Board'            => 'board-member',

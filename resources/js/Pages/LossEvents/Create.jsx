@@ -6,7 +6,7 @@ import LossEventForm, { STEPS, errorsInStep } from './LossEventForm';
 import StepNav from './StepNav';
 
 /** Migration Phase 4.3: risk/loss-events/create.blade.php. */
-export default function Create({ risks = [], businessUnits = [], users = [], options = {} }) {
+export default function Create({ risks = [], businessUnits = [], processes = [], users = [], options = {} }) {
     const [step, setStep] = useState(1);
 
     const { data, setData, post, processing, errors } = useForm({
@@ -15,6 +15,7 @@ export default function Create({ risks = [], businessUnits = [], users = [], opt
         date_of_loss: '',
         date_discovered: new Date().toISOString().slice(0, 10),
         business_unit_id: '',
+        process_id: '',
         reported_by: '',
         risk_id: '',
         basel_event_type: '',
@@ -60,7 +61,7 @@ export default function Create({ risks = [], businessUnits = [], users = [], opt
                 <StepNav steps={STEPS} step={step} onSelect={setStep} errorsInStep={(s) => errorsInStep(errors, s)} />
 
                 <LossEventForm
-                    {...{ step, data, setData, errors, risks, businessUnits, users, options }}
+                    {...{ step, data, setData, errors, risks, businessUnits, processes, users, options }}
                     showReporter
                     showNearMiss
                 />

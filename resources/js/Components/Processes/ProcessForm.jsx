@@ -15,12 +15,20 @@ export function cleanProcessPayload(data, { includeEntityId = false } = {}) {
         process_group_id: data.process_group_id ? Number(data.process_group_id) : null,
         business_unit_id: data.business_unit_id ? Number(data.business_unit_id) : null,
         owner_id: data.owner_id ? Number(data.owner_id) : null,
+        risk_owner_id: data.risk_owner_id ? Number(data.risk_owner_id) : null,
         code: data.code?.trim() || null,
         apqc_code: data.apqc_code?.trim() || null,
         name: data.name?.trim() ?? '',
         description: data.description?.trim() || null,
+        objectives: data.objectives?.trim() || null,
+        regulatory_relevance: data.regulatory_relevance?.trim() || null,
         criticality: data.criticality || null,
-        is_active: Boolean(data.is_active),
+        frequency: data.frequency || null,
+        status: data.status || (data.is_active ? 'active' : 'inactive'),
+        effective_date: data.effective_date || null,
+        last_review_date: data.last_review_date || null,
+        next_review_date: data.next_review_date || null,
+        is_active: data.status ? data.status !== 'inactive' : Boolean(data.is_active),
     };
 
     if (includeEntityId && data.entity_id) {
@@ -376,7 +384,132 @@ export default function ProcessForm({
                     </div>
                 </div>
 
-                {/* 7. Description */}
+                {/* 7. Governance Profile: Risk Owner, Frequency, Lifecycle Status & Review Dates */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label
+                            htmlFor="process-risk-owner"
+                            className="block text-xs font-semibold text-gray-700 mb-1"
+                        >
+                            Risk Owner (optional)
+                        </label>
+                        <select
+                            id="process-risk-owner"
+                            value={data.risk_owner_id ?? ''}
+                            onChange={(e) => setData('risk_owner_id', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">Same as Process Owner / Unassigned</option>
+                            {(options.owners ?? []).map((owner) => (
+                                <option key={owner.id} value={owner.id}>
+                                    {owner.name}
+                                </option>
+                            ))}
+                        </select>
+                        <InputError message={errors.risk_owner_id} className="mt-1" />
+                    </div>
+
+                    <div>
+                        <label
+                            htmlFor="process-frequency"
+                            className="block text-xs font-semibold text-gray-700 mb-1"
+                        >
+                            Execution Frequency (optional)
+                        </label>
+                        <select
+                            id="process-frequency"
+                            value={data.frequency ?? ''}
+                            onChange={(e) => setData('frequency', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">Not specified</option>
+                            {(options.frequencies ?? []).map((item) => (
+                                <option key={item.value} value={item.value}>
+                                    {item.label}
+                                </option>
+                            ))}
+                        </select>
+                        <InputError message={errors.frequency} className="mt-1" />
+                    </div>
+
+                    <div>
+                        <label
+                            htmlFor="process-status"
+                            className="block text-xs font-semibold text-gray-700 mb-1"
+                        >
+                            Lifecycle Status
+                        </label>
+                        <select
+                            id="process-status"
+                            value={data.status ?? 'active'}
+                            onChange={(e) => {
+                                const next = e.target.value;
+                                setData((prev) => ({
+                                    ...prev,
+                                    status: next,
+                                    is_active: next !== 'inactive',
+                                }));
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            {(options.statuses ?? [
+                                { value: 'draft', label: 'Draft' },
+                                { value: 'active', label: 'Active' },
+                                { value: 'under_review', label: 'Under Review' },
+                                { value: 'inactive', label: 'Inactive' },
+                            ]).map((item) => (
+                                <option key={item.value} value={item.value}>
+                                    {item.label}
+                                </option>
+                            ))}
+                        </select>
+                        <InputError message={errors.status} className="mt-1" />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label htmlFor="process-effective-date" className="block text-xs font-semibold text-gray-700 mb-1">
+                            Effective Date
+                        </label>
+                        <input
+                            id="process-effective-date"
+                            type="date"
+                            value={data.effective_date ?? ''}
+                            onChange={(e) => setData('effective_date', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        />
+                        <InputError message={errors.effective_date} className="mt-1" />
+                    </div>
+                    <div>
+                        <label htmlFor="process-last-review" className="block text-xs font-semibold text-gray-700 mb-1">
+                            Last Review Date
+                        </label>
+                        <input
+                            id="process-last-review"
+                            type="date"
+                            value={data.last_review_date ?? ''}
+                            onChange={(e) => setData('last_review_date', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        />
+                        <InputError message={errors.last_review_date} className="mt-1" />
+                    </div>
+                    <div>
+                        <label htmlFor="process-next-review" className="block text-xs font-semibold text-gray-700 mb-1">
+                            Next Review Date
+                        </label>
+                        <input
+                            id="process-next-review"
+                            type="date"
+                            value={data.next_review_date ?? ''}
+                            onChange={(e) => setData('next_review_date', e.target.value)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        />
+                        <InputError message={errors.next_review_date} className="mt-1" />
+                    </div>
+                </div>
+
+                {/* 8. Description, Objectives & Regulatory Relevance */}
                 <div>
                     <label
                         htmlFor="process-description"
@@ -394,6 +527,39 @@ export default function ProcessForm({
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
                     />
                     <InputError message={errors.description} className="mt-1" />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label htmlFor="process-objectives" className="block text-xs font-semibold text-gray-700 mb-1">
+                            Objectives (optional)
+                        </label>
+                        <textarea
+                            id="process-objectives"
+                            rows={2}
+                            maxLength={5000}
+                            value={data.objectives ?? ''}
+                            onChange={(e) => setData('objectives', e.target.value)}
+                            placeholder="Key business objectives this process delivers…"
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        />
+                        <InputError message={errors.objectives} className="mt-1" />
+                    </div>
+                    <div>
+                        <label htmlFor="process-regulatory" className="block text-xs font-semibold text-gray-700 mb-1">
+                            Regulatory Relevance (optional)
+                        </label>
+                        <textarea
+                            id="process-regulatory"
+                            rows={2}
+                            maxLength={5000}
+                            value={data.regulatory_relevance ?? ''}
+                            onChange={(e) => setData('regulatory_relevance', e.target.value)}
+                            placeholder="Applicable regulations, standards, or mandates (e.g. CBN, ISO 27001, PCI-DSS)…"
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        />
+                        <InputError message={errors.regulatory_relevance} className="mt-1" />
+                    </div>
                 </div>
 
                 {/* 8. Active Status (Edit Mode Only) */}

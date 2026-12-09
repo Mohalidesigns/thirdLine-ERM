@@ -10,6 +10,7 @@ use App\Models\Rcsa\RcsaAssessmentLine;
 use App\Models\Rcsa\RcsaCycle;
 use App\Models\Rcsa\RcsaLineComment;
 use App\Services\Rcsa\RcsaAssessmentService;
+use App\Services\Rcsa\RcsaHistoryService;
 use App\Services\Rcsa\RcsaReviewService;
 use App\Services\Rcsa\RcsaWorkflowService;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ class ReviewController extends Controller
         private readonly RcsaReviewService $reviews,
         private readonly RcsaWorkflowService $workflow,
         private readonly RcsaAssessmentService $assessments,
+        private readonly RcsaHistoryService $history,
     ) {}
 
     /**
@@ -111,7 +113,16 @@ class ReviewController extends Controller
 
         Gate::authorize('review', $assessment);
 
-        $assessment->load(['cycle:id,name,status,due_date', 'businessUnit:id,name,code', 'submitter:id,name', 'reviewer:id,name']);
+        $assessment->load([
+            'cycle:id,name,status,due_date',
+            'businessUnit:id,name,code',
+            'process.businessUnit:id,name,code',
+            'process.processGroup:id,name,code',
+            'process.owner:id,name',
+            'process.riskOwner:id,name',
+            'submitter:id,name',
+            'reviewer:id,name',
+        ]);
 
         $lines = $assessment->lines()
             ->with([
@@ -143,6 +154,10 @@ class ReviewController extends Controller
             ],
             'lines' => $lines->map(fn (RcsaAssessmentLine $line) => $this->toRow($line))->all(),
             'summary' => $this->reviews->summary($assessment),
+            'processProfile' => $this->history->processProfile($assessment->getRelationValue('process')),
+            'movementSummary' => $this->history->movementSummary($assessment, $lines),
+            'kriSignals' => app(\App\Services\Kri\KriGovernanceService::class)->signalsForRcsaAssessment($assessment),
+            'eventSignals' => app(\App\Services\Events\RiskEventUnificationService::class)->signalsForRcsaAssessment($assessment),
             'history' => $this->workflow->history($assessment),
             'can' => [
                 'claim' => $request->user()->can('review', $assessment),
@@ -304,6 +319,7 @@ class ReviewController extends Controller
 
         return [
             'id' => $line->id,
+            'risk_id' => $line->risk_id,
             'risk_no' => $line->risk_no,
             'process_name' => $line->process_name,
             'potential_risk' => $line->potential_risk,
@@ -315,6 +331,8 @@ class ReviewController extends Controller
             'inherent_score' => $line->inherent_score,
             'inherent_level' => $line->inherent_level,
             'control_effectiveness' => $line->control_effectiveness,
+            'design_effectiveness' => $line->design_effectiveness,
+            'operating_effectiveness' => $line->operating_effectiveness,
             'residual_score' => $line->residual_score,
             'residual_level' => $line->residual_level,
             'risk_treatment' => $line->effectiveTreatment(),
@@ -331,8 +349,10 @@ class ReviewController extends Controller
                 'residual_level' => $prior->residual_level,
                 'control_effectiveness' => $prior->control_effectiveness,
             ],
+            'movement' => $this->history->classifyLineMovement($line),
 
             'orm_status' => $line->orm_status,
+            'synced_to_register_at' => $line->synced_to_register_at?->toDateTimeString(),
             'is_locked' => $line->isLocked(),
 
             'action_plans' => $line->actionPlans->map(fn ($plan) => [

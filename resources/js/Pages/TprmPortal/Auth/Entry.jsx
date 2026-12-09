@@ -8,10 +8,25 @@ import PortalGuestLayout from '@/Layouts/PortalGuestLayout';
  * on the platform is a customer list readable by anybody. Sign-in needs the
  * client in the path, so all this page can do is say where that link is.
  */
-export default function Entry() {
+export default function Entry({ signedOutClient = null }) {
     return (
         <PortalGuestLayout title="Sign in">
             <h1 className="text-lg font-semibold text-gray-900">Sign in to the vendor portal</h1>
+
+            {signedOutClient?.login_url && (
+                <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
+                    <p className="text-sm text-blue-900">
+                        Need to pick up where you left off{signedOutClient.name ? ` with ${signedOutClient.name}` : ''}?
+                        Your saved assessment answers remain intact.
+                    </p>
+                    <a
+                        href={signedOutClient.login_url}
+                        className="mt-3 inline-flex items-center justify-center rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+                    >
+                        Sign back in{signedOutClient.name ? ` to ${signedOutClient.name}` : ''}
+                    </a>
+                </div>
+            )}
 
             <p className="mt-3 text-sm text-gray-700">
                 Each organisation you work with has its own sign-in link. Use the link from the invitation email

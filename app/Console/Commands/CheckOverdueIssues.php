@@ -39,11 +39,16 @@ class CheckOverdueIssues extends Command
             $this->line("Issue {$issue->issue_reference} is {$daysOverdue} days overdue.");
         }
 
-        // Apply organisation-level escalation rules
+        // Apply organisation-level escalation rules & notify owners of overdue/high-priority issues
         foreach (Organization::where('is_active', true)->pluck('id') as $orgId) {
             $escalated = $escalationService->escalateOverdueIssues($orgId);
             if ($escalated > 0) {
                 $this->info("Escalated {$escalated} issue(s) for organization #{$orgId}.");
+            }
+
+            $reminded = $escalationService->notifyOwnersOfOverdueAndHighPriority($orgId);
+            if ($reminded > 0) {
+                $this->info("Notified owners of {$reminded} overdue/high-priority issue(s) for organization #{$orgId}.");
             }
         }
 

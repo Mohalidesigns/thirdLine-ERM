@@ -347,6 +347,11 @@ class KriRedBandService
 
         $unit = $kri->business_unit_id === null ? null : BusinessUnit::query()->find($kri->business_unit_id);
 
+        // Phase 4: populate unified Issue provenance & canonical Process/Control links.
+        $linkedProcessId = $kri->processes()->orderBy('business_processes.id')->value('business_processes.id')
+            ?? $kri->risk?->process_id;
+        $linkedControlId = $kri->controls()->orderBy('controls.id')->value('controls.id');
+
         $issue = Issue::query()->create([
             'organization_id' => $kri->organization_id,
             'issue_reference' => ReferenceCodeService::generate('issues', 'issue_reference', 'ISS', 4, (int) $kri->organization_id),
@@ -359,6 +364,10 @@ class KriRedBandService
             'business_unit_id' => $unit?->id,
             'department' => $unit?->name,
             'issue_source' => self::ISSUE_SOURCE,
+            'source_module' => 'kri',
+            'source_record_id' => $kri->id,
+            'process_id' => $linkedProcessId ? (int) $linkedProcessId : null,
+            'control_id' => $linkedControlId ? (int) $linkedControlId : null,
             'issue_category' => self::ISSUE_CATEGORY,
             // Always high, never re-derived when the Issue is reused: nothing
             // produces a "how far into red" number except a developer typing one.

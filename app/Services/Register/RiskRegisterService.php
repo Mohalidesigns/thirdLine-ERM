@@ -65,6 +65,7 @@ class RiskRegisterService
             'assessments' => fn ($q) => $q->orderByDesc('assessment_date')->limit(10),
             'assessments.assessor',
             'controlMappings',
+            'processes.businessUnit',
             'treatmentPlans' => fn ($q) => $q->orderByDesc('created_at'),
             'keyRiskIndicators' => fn ($q) => $q->orderBy('kri_name'),
             'auditTrails' => fn ($q) => $q->orderByDesc('changed_at')->limit(20),
@@ -127,6 +128,24 @@ class RiskRegisterService
                 'changed_at' => optional(data_get($trail, 'changed_at'))->toIso8601String(),
             ])->values()->all(),
             'availableControls' => $this->unmappedControls($risk),
+            'linkedProcesses' => $risk->processes->map(fn (BusinessProcess $process) => [
+                'id' => $process->id,
+                'code' => $process->code,
+                'name' => $process->name,
+                'criticality' => $process->criticality,
+                'business_unit' => $process->businessUnit?->name,
+                'is_primary' => (int) $risk->process_id === (int) $process->id,
+            ])->values()->all(),
+            'availableProcesses' => BusinessProcess::query()
+                ->where('organization_id', $risk->organization_id)
+                ->whereNotIn('id', $risk->processes->modelKeys())
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (BusinessProcess $process) => [
+                    'id' => $process->id,
+                    'code' => $process->code,
+                    'name' => $process->name,
+                ])->values()->all(),
         ];
     }
 
@@ -495,6 +514,70 @@ class RiskRegisterService
         ], fn ($value) => $value !== null));
 
         return ['control' => $control, 'mapped' => true];
+    }
+
+    /**
+     * Phase D (#26) — Map a canonical Risk to a Business Process (M:N).
+     *
+     * @return array{process: BusinessProcess, mapped: bool}
+     */
+    public function mapProcess(Risk $risk, int $processId, ?int $userId = null): array
+    {
+        $process = BusinessProcess::query()
+            ->where('organization_id', $risk->organization_id)
+            ->findOrFail($processId);
+
+        $exists = DB::table('risk_process_mappings')
+            ->where('organization_id', $risk->organization_id)
+            ->where('risk_id', $risk->id)
+            ->where('business_process_id', $process->id)
+            ->exists();
+
+        if ($exists) {
+            return ['process' => $process, 'mapped' => false];
+        }
+
+        DB::table('risk_process_mappings')->insert([
+            'organization_id' => $risk->organization_id,
+            'risk_id' => $risk->id,
+            'business_process_id' => $process->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        if ($risk->process_id === null) {
+            $risk->update(['process_id' => $process->id]);
+        }
+
+        $this->audit($risk, 'process_mapped', 'processes', null, ['process_id' => $process->id, 'code' => $process->code], $userId);
+
+        return ['process' => $process, 'mapped' => true];
+    }
+
+    /**
+     * Phase D (#26) — Unlink a Business Process from a Risk.
+     */
+    public function unlinkProcess(Risk $risk, BusinessProcess $process, ?int $userId = null): void
+    {
+        abort_if((int) $process->organization_id !== (int) $risk->organization_id, 404);
+
+        DB::table('risk_process_mappings')
+            ->where('organization_id', $risk->organization_id)
+            ->where('risk_id', $risk->id)
+            ->where('business_process_id', $process->id)
+            ->delete();
+
+        if ((int) $risk->process_id === (int) $process->id) {
+            $nextProcessId = DB::table('risk_process_mappings')
+                ->where('organization_id', $risk->organization_id)
+                ->where('risk_id', $risk->id)
+                ->orderBy('id')
+                ->value('business_process_id');
+
+            $risk->update(['process_id' => $nextProcessId ? (int) $nextProcessId : null]);
+        }
+
+        $this->audit($risk, 'process_unlinked', 'processes', ['process_id' => $process->id, 'code' => $process->code], null, $userId);
     }
 
     /**

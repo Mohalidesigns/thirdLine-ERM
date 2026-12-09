@@ -13,6 +13,8 @@ export default function Create({ businessUnits = [], users = [], risks = [], opt
         control_nature: '',
         frequency: '',
         owner_id: '',
+        performer_id: '',
+        reviewer_id: '',
         business_unit_id: '',
         effectiveness_rating: '',
         status: 'active',

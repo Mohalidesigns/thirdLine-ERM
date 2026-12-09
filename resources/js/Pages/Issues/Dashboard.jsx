@@ -14,7 +14,7 @@ import { BAND_COLORS, priorityTone, titleCase } from './format';
  * tests/Feature/Characterisation/IssueDashboardFiguresTest, which could not
  * exist before the port because `avgDaysToClose` used MySQL-only DATEDIFF().
  */
-export default function Dashboard({ stats = {}, ageing = [], overdueIssues = [], canCreate = false }) {
+export default function Dashboard({ stats = {}, ageing = [], overdueIssues = [], actionPlansSummary = null, canCreate = false }) {
     const ageingSlices = ageing.map((band, index) => ({
         name: band.label,
         value: band.value,
@@ -60,6 +60,46 @@ export default function Dashboard({ stats = {}, ageing = [], overdueIssues = [],
                     unavailableLabel="Nothing closed yet"
                 />
             </div>
+
+            {actionPlansSummary && (
+                <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 className="text-sm font-semibold text-[#1A365D]">Unified Action Plans</h3>
+                            <p className="text-xs text-gray-400">
+                                Combined remediation actions across Central Issues ({actionPlansSummary.breakdown?.issue_actions?.total ?? 0})
+                                {' '}and RCSA Action Plans ({actionPlansSummary.breakdown?.rcsa_plans?.total ?? 0})
+                            </p>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                        <div className="rounded-lg bg-slate-50 p-3">
+                            <p className="text-[11px] uppercase tracking-wide text-gray-500">Total</p>
+                            <p className="text-lg font-semibold text-[#1A365D] mt-0.5">{actionPlansSummary.total ?? 0}</p>
+                        </div>
+                        <div className="rounded-lg bg-blue-50 p-3">
+                            <p className="text-[11px] uppercase tracking-wide text-blue-700">Open</p>
+                            <p className="text-lg font-semibold text-blue-900 mt-0.5">{actionPlansSummary.open ?? 0}</p>
+                        </div>
+                        <div className="rounded-lg bg-red-50 p-3">
+                            <p className="text-[11px] uppercase tracking-wide text-red-700">Overdue</p>
+                            <p className="text-lg font-semibold text-red-900 mt-0.5">{actionPlansSummary.overdue ?? 0}</p>
+                        </div>
+                        <div className="rounded-lg bg-amber-50 p-3">
+                            <p className="text-[11px] uppercase tracking-wide text-amber-700">Pending Verification</p>
+                            <p className="text-lg font-semibold text-amber-900 mt-0.5">{actionPlansSummary.pending_verification ?? 0}</p>
+                        </div>
+                        <div className="rounded-lg bg-emerald-50 p-3">
+                            <p className="text-[11px] uppercase tracking-wide text-emerald-700">Completed</p>
+                            <p className="text-lg font-semibold text-emerald-900 mt-0.5">{actionPlansSummary.completed ?? 0}</p>
+                        </div>
+                        <div className="rounded-lg bg-teal-50 p-3">
+                            <p className="text-[11px] uppercase tracking-wide text-teal-700">Verified</p>
+                            <p className="text-lg font-semibold text-teal-900 mt-0.5">{actionPlansSummary.verified ?? 0}</p>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
                 <div className="bg-white rounded-xl border border-gray-200 p-5">

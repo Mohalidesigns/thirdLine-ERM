@@ -9,6 +9,7 @@ use App\Http\Requests\Ai\DraftRiskStatementRequest;
 use App\Http\Requests\Ai\DraftTreatmentDescriptionRequest;
 use App\Http\Requests\Ai\SuggestControlsRequest;
 use App\Http\Requests\Ai\SuggestKrisRequest;
+use App\Services\Governance\RiskIntelligenceService;
 use App\Services\LlmService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -262,6 +263,9 @@ PROMPT;
         return response()->json([
             'ok' => true,
             'fallback' => false,
+            'is_suggestion' => true,
+            'requires_human_review' => true,
+            'governance_notice' => 'AI-assisted suggestions only — authorised users must review and never mark controls effective without evidence.',
             'data' => ['controls' => $controls],
         ]);
     }
@@ -359,6 +363,9 @@ PROMPT;
         return response()->json([
             'ok' => true,
             'fallback' => false,
+            'is_suggestion' => true,
+            'requires_human_review' => true,
+            'governance_notice' => 'AI-assisted KRI suggestions only — authorised users must review and approve thresholds via Maker-Checker governance.',
             'data' => ['kris' => $kris],
         ]);
     }
@@ -369,15 +376,24 @@ PROMPT;
      *
      * POST /risk/ai/tools/executive-narrative
      */
-    public function executiveNarrative(Request $request): JsonResponse
+    public function executiveNarrative(Request $request, RiskIntelligenceService $intelligence): JsonResponse
     {
         self::raiseRequestTimeLimit();
 
+        $orgId = TenantContext::organizationId();
+
         if (! $this->llm->available()) {
-            return response()->json(['ok' => false, 'fallback' => true, 'error' => $this->llm->lastError()]);
+            return response()->json([
+                'ok' => true,
+                'fallback' => true,
+                'source' => 'deterministic_draft',
+                'is_draft' => true,
+                'requires_human_review' => true,
+                'llm_error' => $this->llm->lastError(),
+                'data' => $intelligence->buildDeterministicNarrative($orgId),
+            ]);
         }
 
-        $orgId = TenantContext::organizationId();
         $year = now()->year;
 
         $totalActive = \App\Models\Risk::where('organization_id', $orgId)->where('status', 'active')->count();
@@ -445,21 +461,31 @@ PROMPT;
 
         if (empty($data['summary'])) {
             return response()->json([
-                'ok' => false, 'fallback' => true,
-                'error' => $this->llm->lastError() ?: 'Model returned incomplete narrative.',
-                'raw' => $data,
+                'ok' => true,
+                'fallback' => true,
+                'source' => 'deterministic_draft',
+                'is_draft' => true,
+                'requires_human_review' => true,
+                'llm_error' => $this->llm->lastError() ?: 'Model returned incomplete narrative.',
+                'data' => $intelligence->buildDeterministicNarrative($orgId),
             ]);
         }
 
         return response()->json([
             'ok' => true,
             'fallback' => false,
+            'source' => 'llm_draft',
+            'is_draft' => true,
+            'requires_human_review' => true,
             'data' => [
                 'headline' => (string) ($data['headline'] ?? ''),
                 'posture' => strtolower((string) ($data['posture'] ?? 'amber')),
                 'summary' => (string) $data['summary'],
                 'watchlist' => array_slice(array_map('strval', (array) ($data['watchlist'] ?? [])), 0, 5),
                 'action_items' => array_slice(array_map('strval', (array) ($data['action_items'] ?? [])), 0, 5),
+                'is_draft' => true,
+                'requires_human_review' => true,
+                'governance_notice' => 'Draft narrative generated from live ERM records — CRO / Risk Management review and approval required before Board distribution.',
                 'grounded_on' => [
                     'active_risks' => $totalActive,
                     'critical' => $critical,

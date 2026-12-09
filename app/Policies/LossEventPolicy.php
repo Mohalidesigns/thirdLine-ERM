@@ -71,11 +71,38 @@ class LossEventPolicy
     /**
      * Sign the RCA off. A different question from writing it: `loss_event.approve`
      * rather than `loss_event.edit`, because an analysis approved by whoever
-     * wrote it is not an approval.
+     * wrote it is not an approval (Maker-Checker SoD).
      */
     public function approveRca(User $user, LossEvent $event): bool
     {
-        return $user->can('loss_event.approve') && $this->withinReach($user, $event);
+        if (! $user->can('loss_event.approve') || ! $this->withinReach($user, $event)) {
+            return false;
+        }
+
+        $rca = $event->relationLoaded('rca') ? $event->rca : $event->rca()->first();
+        if ($rca && $rca->completed_by && (int) $rca->completed_by === (int) $user->id) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Phase G: Sync existing risks & process mappings without creating new risks. */
+    public function syncMappings(User $user, LossEvent $event): bool
+    {
+        return $user->can('loss_event.edit') && $this->withinReach($user, $event);
+    }
+
+    /** Phase G: Link an existing issue to a loss event. */
+    public function linkIssue(User $user, LossEvent $event): bool
+    {
+        return ($user->can('loss_event.edit') || $user->can('issue.create')) && $this->withinReach($user, $event);
+    }
+
+    /** Phase G: Trigger event-driven RCSA reassessment for impacted process/risks. */
+    public function triggerReassessment(User $user, LossEvent $event): bool
+    {
+        return ($user->can('loss_event.edit') || $user->can('loss_event.approve')) && $this->withinReach($user, $event);
     }
 
     /** Notify the CBN. Its own permission — it is a statutory filing. */

@@ -318,7 +318,7 @@ class ReportController extends Controller
             'savedTemplates' => $savedTemplates->map(fn (GeneratedReport $t) => ['id' => $t->id, 'name' => $t->name])->values(),
             // The lists the form offers come from the class that validates
             // them; the Blade template held its own copies as literals.
-            'sections' => GenerateCustomReportRequest::SECTIONS,
+            'sections' => GenerateCustomReportRequest::sectionsFor(auth()->user()),
             'reportTypes' => GenerateCustomReportRequest::REPORT_TYPES,
             'ratings' => GenerateCustomReportRequest::RATINGS,
             'formats' => GenerateCustomReportRequest::FORMATS,
@@ -358,7 +358,14 @@ class ReportController extends Controller
             'date_to' => $validated['date_to'] ?? null,
         ];
 
-        $payload = $reportData->payload('risk_register', $organization, $asAt, $parameters);
+        $praSections = array_values(array_filter(
+            (array) ($validated['sections'] ?? []),
+            fn ($k) => array_key_exists($k, GenerateCustomReportRequest::PRA_SECTIONS)
+        ));
+
+        $payload = $praSections !== []
+            ? $this->praCustomPayload($praSections, $request->user(), $validated, $asAt)
+            : $reportData->payload('risk_register', $organization, $asAt, $parameters);
         $payload['organization'] = $organization;
         $payload['generatedBy'] = auth()->user()?->name;
         $payload['generatedAt'] = $asAt;
@@ -398,6 +405,66 @@ class ReportController extends Controller
             'Content-Type' => $rendered['mime'],
             'Content-Disposition' => 'attachment; filename="'.$fileName.'"',
         ]);
+    }
+
+    /**
+     * The PRA sections of a custom report, as one table every format can carry
+     * (Section / Measure / Value). Figures come from the same service as the
+     * analytics screen; an undefined figure prints "n/a", never 0.
+     *
+     * @param  list<string>  $sections
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function praCustomPayload(array $sections, \App\Models\User $user, array $validated, \Carbon\CarbonImmutable $asAt): array
+    {
+        $d = app(\App\Services\Pra\PraAnalyticsService::class)->dashboard($user, []);
+        $rows = [];
+        $add = function (string $section, string $measure, mixed $value) use (&$rows): void {
+            $rows[] = [$section, $measure, $value ?? 'n/a'];
+        };
+
+        if (in_array('pra_pipeline', $sections, true)) {
+            foreach ($d['metrics'] as $k => $v) {
+                $add('Pipeline', str_replace('_', ' ', $k), $v);
+            }
+            foreach ($d['ratingDistribution'] as $rating => $n) {
+                $add('Pipeline', "Rated {$rating}", $n);
+            }
+        }
+        if (in_array('pra_trends', $sections, true)) {
+            foreach ($d['trends'] as $t) {
+                $add('Trends', $t['month'].' submitted', $t['submitted']);
+                $add('Trends', $t['month'].' completed', $t['completed']);
+            }
+        }
+        if (in_array('pra_sla', $sections, true)) {
+            $add('SLA', 'Breached', $d['sla']['breached']);
+            $add('SLA', 'Breach rate %', $d['sla']['breach_rate_pct']);
+            foreach ($d['ageing'] as $bucket => $n) {
+                $add('Ageing', $bucket, $n);
+            }
+        }
+        if (in_array('pra_returns', $sections, true)) {
+            foreach ($d['returns'] as $r) {
+                $add('Returns', $r['stage'].' / '.$r['reason_code'], $r['count']);
+            }
+        }
+        if (in_array('pra_analysts', $sections, true) && $d['analysts'] !== null) {
+            foreach ($d['analysts'] as $a) {
+                $add('Analysts', $a['analyst'].' assigned', $a['assigned']);
+                $add('Analysts', $a['analyst'].' completed', $a['completed']);
+            }
+        }
+
+        return [
+            'view' => 'reports.pra-custom',
+            'title' => $validated['report_name'],
+            'periodLabel' => 'As at '.$asAt->format('d M Y'),
+            'headers' => ['Section', 'Measure', 'Value'],
+            'rows' => $rows,
+            'sheet_name' => 'PRA',
+        ];
     }
 
     /* ------------------------------------------------------------------ */

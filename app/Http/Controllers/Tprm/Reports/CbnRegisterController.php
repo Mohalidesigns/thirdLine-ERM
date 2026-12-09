@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
+use App\Support\Tprm\ReportFormats;
 use ThirdLine\Reporting\DocumentRenderer;
 
 /**
@@ -63,7 +64,7 @@ class CbnRegisterController extends Controller
     {
         Gate::authorize('tprm.report.export');
 
-        $format = $renderer->normalise((string) $request->query('format', 'xlsx'));
+        $format = ReportFormats::resolve($renderer, (string) $request->query('format', 'xlsx'));
 
         $filters = RegisterFilters::fromRequest($request);
         $rows = $this->builder->rows($filters);

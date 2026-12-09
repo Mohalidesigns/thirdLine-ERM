@@ -21,7 +21,7 @@ export const STEPS = [
 
 /** Which fields belong to which step, so a step can show its own error count. */
 const STEP_FIELDS = {
-    1: ['event_title', 'event_description', 'date_of_loss', 'date_discovered', 'business_unit_id', 'reported_by', 'risk_id'],
+    1: ['event_title', 'event_description', 'date_of_loss', 'date_discovered', 'business_unit_id', 'process_id', 'reported_by', 'risk_id'],
     2: ['basel_event_type', 'cbn_loss_category', 'event_type', 'severity', 'root_cause_summary', 'corrective_action_summary'],
     3: ['gross_loss_amount', 'recovery_amount', 'insurance_recovery', 'is_near_miss', 'is_regulatory_reportable', 'regulatory_body', 'reporting_deadline'],
 };
@@ -50,6 +50,7 @@ export default function LossEventForm({
     errors = {},
     risks = [],
     businessUnits = [],
+    processes = [],
     users = [],
     options = {},
     showReporter = false,
@@ -93,6 +94,13 @@ export default function LossEventForm({
                             <select value={data.business_unit_id ?? ''} onChange={text('business_unit_id')} className={INPUT}>
                                 <option value="">Select a unit</option>
                                 {businessUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                            </select>
+                        </Field>
+
+                        <Field label="Business Process" error={errors.process_id} help="Optional — links the event to the affected process for RCSA & coverage analytics.">
+                            <select value={data.process_id ?? ''} onChange={text('process_id')} className={INPUT}>
+                                <option value="">Not linked</option>
+                                {processes.map((proc) => <option key={proc.id} value={proc.id}>{proc.code} — {proc.name}</option>)}
                             </select>
                         </Field>
 

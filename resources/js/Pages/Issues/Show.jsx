@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AppLayout';
 import InputError from '@thirdline/ui/Components/InputError';
 import KpiCard from '@thirdline/ui/Components/KpiCard';
@@ -174,9 +174,192 @@ function ClosureForm({ issue }) {
     );
 }
 
+/** Phase E (#38): Independent validation & closure approval panel. */
+function ClosureDecisionForm({ issue }) {
+    const approve = useForm({ comments: '' });
+    const reject = useForm({ rejection_reason: '' });
+
+    return (
+        <div className="space-y-4">
+            {issue.hasUnverifiedActions && (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800">
+                    All remediation actions must be completed and independently verified on the Remediation tab before closure can be approved.
+                </div>
+            )}
+            <form
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    approve.post(route('risk.issues.approve-closure', issue.id), { preserveScroll: true });
+                }}
+                className="space-y-2"
+            >
+                <label className="block text-xs font-medium text-gray-600">Validation / Approval Notes</label>
+                <textarea rows={2} value={approve.data.comments} onChange={(e) => approve.setData('comments', e.target.value)} placeholder="Independent validation comments (optional)" className={INPUT} />
+                <div className="flex justify-end">
+                    <button
+                        type="submit"
+                        disabled={approve.processing || issue.hasUnverifiedActions}
+                        className="btn-primary text-sm disabled:opacity-50"
+                    >
+                        Approve Closure
+                    </button>
+                </div>
+            </form>
+            <div className="border-t border-gray-100 pt-3">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        reject.post(route('risk.issues.reject-closure', issue.id), { preserveScroll: true });
+                    }}
+                    className="space-y-2"
+                >
+                    <label className="block text-xs font-medium text-gray-600">Reject Closure (return to In Progress)</label>
+                    <textarea rows={2} value={reject.data.rejection_reason} onChange={(e) => reject.setData('rejection_reason', e.target.value)} placeholder="Reason remediation is incomplete or insufficient" className={INPUT} />
+                    <InputError message={reject.errors.rejection_reason} className="mt-1" />
+                    <div className="flex justify-end">
+                        <button type="submit" disabled={reject.processing || !reject.data.rejection_reason.trim()} className="btn-secondary text-sm text-red-700 border-red-200 hover:bg-red-50 disabled:opacity-50">
+                            Reject Closure
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
+/** Phase E (#40): Formally reopen an issue when remediation is ineffective. */
+function ReopenForm({ issue }) {
+    const { data, setData, post, processing, errors } = useForm({ reopen_reason: '' });
+
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                post(route('risk.issues.reopen', issue.id), {
+                    preserveScroll: true,
+                    onSuccess: () => setData('reopen_reason', ''),
+                });
+            }}
+            className="space-y-3"
+        >
+            <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                    Reason for reopening <span className="text-red-500">*</span>
+                </label>
+                <textarea rows={2} value={data.reopen_reason} onChange={(e) => setData('reopen_reason', e.target.value)} placeholder="Explain why remediation was ineffective or why additional actions are required" className={INPUT} />
+                <InputError message={errors.reopen_reason} className="mt-1" />
+            </div>
+            <div className="flex justify-end">
+                <button type="submit" disabled={processing || data.reopen_reason.trim().length < 5} className="btn-secondary text-sm text-amber-800 border-amber-300 hover:bg-amber-50 disabled:opacity-50">
+                    Reopen Issue
+                </button>
+            </div>
+        </form>
+    );
+}
+
+/** Phase E (#36): Inline task/milestone form under a remediation action plan. */
+function ActionTaskForm({ issueId, actionId, users, onAdded }) {
+    const { data, setData, post, processing, errors, reset } = useForm({
+        title: '',
+        milestone_label: '',
+        responsible_user_id: '',
+        due_date: '',
+    });
+
+    const submit = (e) => {
+        e.preventDefault();
+        post(route('risk.issues.action-tasks.store', [issueId, actionId]), {
+            preserveScroll: true,
+            onSuccess: () => {
+                reset();
+                onAdded?.();
+            },
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div>
+                    <input type="text" value={data.title} onChange={(e) => setData('title', e.target.value)} placeholder="Task / deliverable title *" className={INPUT} />
+                    <InputError message={errors.title} className="mt-1" />
+                </div>
+                <div>
+                    <input type="text" value={data.milestone_label} onChange={(e) => setData('milestone_label', e.target.value)} placeholder="Milestone label (e.g. M1: Design)" className={INPUT} />
+                </div>
+                <div>
+                    <select value={data.responsible_user_id} onChange={(e) => setData('responsible_user_id', e.target.value)} className={INPUT}>
+                        <option value="">Responsible officer (default: action owner)</option>
+                        {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                    </select>
+                </div>
+                <div>
+                    <input type="date" value={data.due_date} onChange={(e) => setData('due_date', e.target.value)} className={INPUT} />
+                </div>
+            </div>
+            <div className="flex justify-end">
+                <button type="submit" disabled={processing || !data.title.trim()} className="btn-primary text-xs py-1.5 px-3 disabled:opacity-50">
+                    Add Milestone Task
+                </button>
+            </div>
+        </form>
+    );
+}
+
+/** Phase E (#37): Upload remediation evidence attachment. */
+function EvidenceUploadForm({ issue }) {
+    const { data, setData, post, processing, errors, reset } = useForm({
+        file: null,
+        document_type: 'evidence',
+        is_regulatory: false,
+    });
+
+    const submit = (e) => {
+        e.preventDefault();
+        post(route('risk.issues.upload-attachment', issue.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => reset(),
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Evidence File <span className="text-red-500">*</span></label>
+                    <input type="file" onChange={(e) => setData('file', e.target.files?.[0] ?? null)} className={INPUT} />
+                    <InputError message={errors.file} className="mt-1" />
+                </div>
+                <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Document Type</label>
+                    <select value={data.document_type} onChange={(e) => setData('document_type', e.target.value)} className={INPUT}>
+                        <option value="evidence">Remediation Evidence</option>
+                        <option value="remediation_proof">Remediation Proof</option>
+                        <option value="validation_report">Independent Validation Report</option>
+                        <option value="regulatory">Regulatory Correspondence</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-gray-600">
+                <input type="checkbox" checked={data.is_regulatory} onChange={(e) => setData('is_regulatory', e.target.checked)} className="rounded border-gray-300" />
+                Mark as regulatory submission evidence
+            </label>
+            <div className="flex justify-end">
+                <button type="submit" disabled={processing || !data.file} className="btn-primary text-sm disabled:opacity-50">
+                    Upload Evidence
+                </button>
+            </div>
+        </form>
+    );
+}
+
 /** Migration Phase 4.4: risk/issues/show.blade.php. */
 export default function Show({ issue, can = {}, options = {}, users = [] }) {
     const [tab, setTab] = useState('details');
+    const [openTaskFormFor, setOpenTaskFormFor] = useState(null);
 
     const status = useForm({ issue_status: '', status_notes: '' });
 
@@ -216,6 +399,20 @@ export default function Show({ issue, can = {}, options = {}, users = [] }) {
                             Remediation is {issue.daysOverdue} {issue.daysOverdue === 1 ? 'day' : 'days'} overdue
                         </p>
                         <p className="text-xs text-red-700 mt-0.5">It was due on {issue.dueDate}.</p>
+                    </div>
+                </div>
+            )}
+
+            {issue.reopenCount > 0 && (
+                <div className="mb-6 bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+                    <span className="material-symbols-outlined text-amber-600">replay</span>
+                    <div>
+                        <p className="text-sm font-semibold text-amber-900">
+                            Reopened {issue.reopenCount} {issue.reopenCount === 1 ? 'time' : 'times'}
+                            {issue.reopenedBy ? ` · last by ${issue.reopenedBy}` : ''}
+                            {issue.reopenedAt ? ` on ${issue.reopenedAt}` : ''}
+                        </p>
+                        {issue.reopenReason && <p className="text-xs text-amber-800 mt-0.5">{issue.reopenReason}</p>}
                     </div>
                 </div>
             )}
@@ -297,9 +494,32 @@ export default function Show({ issue, can = {}, options = {}, users = [] }) {
                                 <ClosureForm issue={issue} />
                             </Card>
                         )}
+
+                        {can.close && issue.status === 'PENDING_CLOSURE' && (
+                            <Card title="Independent Validation & Closure Approval">
+                                <ClosureDecisionForm issue={issue} />
+                            </Card>
+                        )}
+
+                        {can.reopen && ['CLOSED', 'PENDING_CLOSURE', 'CANCELLED'].includes(issue.status) && (
+                            <Card title="Reopen Issue (Remediation Ineffective)">
+                                <ReopenForm issue={issue} />
+                            </Card>
+                        )}
                     </div>
 
                     <div>
+                        {issue.lossEventOrigin && (
+                            <Card title="Raised from Risk / Loss Event">
+                                <dl>
+                                    <Row label="Event">
+                                        <Link href={issue.lossEventOrigin.url} className="text-[#1A365D] underline">
+                                            <span className="font-mono">{issue.lossEventOrigin.reference}</span> {issue.lossEventOrigin.title}
+                                        </Link>
+                                    </Row>
+                                </dl>
+                            </Card>
+                        )}
                         {issue.kriOrigin && (
                             <Card title="Raised from KRI breach">
                                 <dl>
@@ -325,13 +545,46 @@ export default function Show({ issue, can = {}, options = {}, users = [] }) {
                             </Card>
                         )}
 
+                        {issue.rcsaOrigin && (
+                            <Card title="Raised from RCSA">
+                                <dl>
+                                    {issue.rcsaOrigin.cycleName && <Row label="Cycle">{issue.rcsaOrigin.cycleName}</Row>}
+                                    <Row label="Risk Ref">
+                                        {issue.rcsaOrigin.url ? (
+                                            <Link href={issue.rcsaOrigin.url} className="text-[#1A365D] underline font-mono">
+                                                {issue.rcsaOrigin.riskNo ?? `Assessment #${issue.rcsaOrigin.assessmentId}`}
+                                            </Link>
+                                        ) : (
+                                            <span className="font-mono">{issue.rcsaOrigin.riskNo ?? '—'}</span>
+                                        )}
+                                    </Row>
+                                    {issue.rcsaOrigin.residualLevel && <Row label="Residual">{titleCase(issue.rcsaOrigin.residualLevel)}</Row>}
+                                </dl>
+                            </Card>
+                        )}
+
                         <Card title="Issue">
                             <dl>
                                 <Row label="Reference">{issue.reference}</Row>
                                 <Row label="Source">{issue.sourceLabel ?? titleCase(issue.source)}</Row>
+                                {issue.sourceModule && <Row label="Source module">{titleCase(issue.sourceModule)}</Row>}
                                 <Row label="Category">{issue.category ?? '—'}</Row>
                                 <Row label="Owner">{issue.owner ?? '—'}</Row>
                                 <Row label="Business unit">{issue.businessUnit ?? '—'}</Row>
+                                {issue.process && (
+                                    <Row label="Process">
+                                        <Link href={issue.process.url} className="text-[#1A365D] hover:underline">
+                                            <span className="font-mono">{issue.process.code}</span> {issue.process.name}
+                                        </Link>
+                                    </Row>
+                                )}
+                                {issue.control && (
+                                    <Row label="Control">
+                                        <Link href={issue.control.url} className="text-[#1A365D] hover:underline">
+                                            <span className="font-mono">{issue.control.code}</span> {issue.control.title}
+                                        </Link>
+                                    </Row>
+                                )}
                                 <Row label="Department">{issue.department ?? '—'}</Row>
                                 <Row label="Raised">{issue.createdAt ?? '—'}</Row>
                                 <Row label="Due">{issue.dueDate ?? '—'}</Row>
@@ -401,21 +654,133 @@ export default function Show({ issue, can = {}, options = {}, users = [] }) {
                                                 </p>
                                                 <p className="text-xs text-gray-500 mt-1">
                                                     {action.owner ?? 'Unassigned'} · due {action.targetDate ?? '—'}
+                                                    {action.approvedAt && ` · approved ${action.approvedAt} by ${action.approvedBy ?? 'Reviewer'}`}
                                                     {action.completedAt && ` · completed ${action.completedAt}`}
+                                                    {action.completedBy && ` by ${action.completedBy}`}
+                                                    {action.verifiedAt && ` · verified ${action.verifiedAt} by ${action.verifiedBy ?? 'Checker'}`}
                                                 </p>
                                                 {action.completionNotes && (
                                                     <p className="text-xs text-gray-500 mt-1 italic">{action.completionNotes}</p>
                                                 )}
+                                                {action.verificationNotes && (
+                                                    <p className="text-xs text-teal-700 mt-1">Verification: {action.verificationNotes}</p>
+                                                )}
                                             </div>
-                                            <span className={`badge shrink-0 ${action.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                                                {titleCase(action.status)}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                                <span className={`badge ${action.approvalStatus === 'approved' ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600'}`}>
+                                                    {action.approvalStatus === 'approved' ? 'Approved' : 'Pending Approval'}
+                                                </span>
+                                                {action.verifiedAt && (
+                                                    <span className="badge bg-teal-100 text-teal-700">Verified</span>
+                                                )}
+                                                <span className={`badge ${action.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                                                    {titleCase(action.status)}
+                                                </span>
+                                                {action.canApprove && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.post(route('risk.issues.approve-action', [issue.id, action.id]), {}, { preserveScroll: true })}
+                                                        className="btn-secondary text-xs py-1 px-2.5"
+                                                    >
+                                                        Approve Plan
+                                                    </button>
+                                                )}
+                                                {action.canComplete && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.patch(route('risk.issues.complete-action', [issue.id, action.id]), {}, { preserveScroll: true })}
+                                                        className="btn-secondary text-xs py-1 px-2.5"
+                                                    >
+                                                        Complete
+                                                    </button>
+                                                )}
+                                                {action.canVerify && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => router.post(route('risk.issues.verify-action', [issue.id, action.id]), {}, { preserveScroll: true })}
+                                                        className="btn-secondary text-xs py-1 px-2.5"
+                                                    >
+                                                        Verify
+                                                    </button>
+                                                )}
+                                                {can.recordProgress && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOpenTaskFormFor(openTaskFormFor === action.id ? null : action.id)}
+                                                        className="text-xs text-[#1A365D] hover:underline font-medium"
+                                                    >
+                                                        {openTaskFormFor === action.id ? 'Close' : '+ Task'}
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
+
+                                        {(action.tasks?.length ?? 0) > 0 && (
+                                            <ul className="mt-3 ml-4 pl-3 border-l-2 border-gray-100 space-y-2">
+                                                {action.tasks.map((task) => (
+                                                    <li key={task.id} className="flex items-center justify-between gap-3 text-xs">
+                                                        <div className="min-w-0">
+                                                            <span className="font-medium text-gray-800">
+                                                                {task.milestoneLabel ? `[${task.milestoneLabel}] ` : ''}
+                                                                {task.title}
+                                                            </span>
+                                                            <span className="text-gray-500 ml-2">
+                                                                {task.responsibleUser ?? 'Unassigned'}
+                                                                {task.dueDate ? ` · due ${task.dueDate}` : ''}
+                                                                {task.completedAt ? ` · done ${task.completedAt}` : ''}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-center gap-2 shrink-0">
+                                                            <span className={`badge ${task.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
+                                                                {titleCase(task.status)}
+                                                            </span>
+                                                            {task.status !== 'completed' && can.recordProgress && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => router.patch(route('risk.issues.action-tasks.complete', [issue.id, action.id, task.id]), {}, { preserveScroll: true })}
+                                                                    className="text-[#1A365D] hover:underline font-medium"
+                                                                >
+                                                                    Mark Done
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+
+                                        {openTaskFormFor === action.id && (
+                                            <ActionTaskForm
+                                                issueId={issue.id}
+                                                actionId={action.id}
+                                                users={users}
+                                                onAdded={() => setOpenTaskFormFor(null)}
+                                            />
+                                        )}
                                     </li>
                                 ))}
                             </ul>
                         )}
                     </Card>
+
+                    {(issue.linkedRcsaActionPlans?.length ?? 0) > 0 && (
+                        <Card title="Linked RCSA Action Plans">
+                            <ul className="divide-y divide-gray-100">
+                                {issue.linkedRcsaActionPlans.map((plan) => (
+                                    <li key={plan.id} className="py-3 flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-sm text-gray-800">{plan.controlToImplement}</p>
+                                            <p className="text-xs text-gray-500 mt-1">
+                                                {plan.owner ?? 'Unassigned'} · due {plan.targetDate ?? '—'} · {plan.progressPct}%
+                                                {plan.verifiedAt && ` · verified ${plan.verifiedAt}`}
+                                            </p>
+                                        </div>
+                                        <span className="badge bg-blue-100 text-blue-700 shrink-0">{titleCase(plan.status)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
 
                     {can.recordProgress && (
                         <Card title="Add an Action">
@@ -455,29 +820,37 @@ export default function Show({ issue, can = {}, options = {}, users = [] }) {
             )}
 
             {tab === 'attachments' && (
-                <Card title="Evidence">
-                    {issue.attachments.length === 0 ? (
-                        <p className="text-sm text-gray-400 py-6 text-center">No evidence attached.</p>
-                    ) : (
-                        <ul className="divide-y divide-gray-100">
-                            {issue.attachments.map((attachment) => (
-                                <li key={attachment.id} className="flex items-center justify-between gap-4 py-3">
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-medium text-gray-800 truncate">{attachment.name}</p>
-                                        <p className="text-xs text-gray-500 mt-0.5">
-                                            {titleCase(attachment.documentType)}
-                                            {attachment.isRegulatory && ' · regulatory'}
-                                        </p>
-                                    </div>
-                                    {/* A file response, not an Inertia visit. */}
-                                    <a href={attachment.downloadUrl} className="text-xs text-[#1A365D] font-medium hover:underline shrink-0">
-                                        Download
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
+                <>
+                    <Card title="Evidence">
+                        {issue.attachments.length === 0 ? (
+                            <p className="text-sm text-gray-400 py-6 text-center">No evidence attached.</p>
+                        ) : (
+                            <ul className="divide-y divide-gray-100">
+                                {issue.attachments.map((attachment) => (
+                                    <li key={attachment.id} className="flex items-center justify-between gap-4 py-3">
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-medium text-gray-800 truncate">{attachment.name}</p>
+                                            <p className="text-xs text-gray-500 mt-0.5">
+                                                {titleCase(attachment.documentType)}
+                                                {attachment.isRegulatory && ' · regulatory'}
+                                            </p>
+                                        </div>
+                                        {/* A file response, not an Inertia visit. */}
+                                        <a href={attachment.downloadUrl} className="text-xs text-[#1A365D] font-medium hover:underline shrink-0">
+                                            Download
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
+
+                    {can.recordProgress && (
+                        <Card title="Upload Remediation Evidence">
+                            <EvidenceUploadForm issue={issue} />
+                        </Card>
                     )}
-                </Card>
+                </>
             )}
         </AuthenticatedLayout>
     );

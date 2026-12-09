@@ -121,6 +121,32 @@ class Risk extends Model
                 $model->uuid = (string) Str::uuid();
             }
         });
+
+        static::saved(function (self $model) {
+            if ($model->process_id !== null && ($model->wasRecentlyCreated || $model->wasChanged('process_id'))) {
+                $now = now()->utc();
+                \Illuminate\Support\Facades\DB::table('risk_process_mappings')
+                    ->where('organization_id', $model->organization_id)
+                    ->where('risk_id', $model->id)
+                    ->where('business_process_id', '!=', $model->process_id)
+                    ->where('is_primary', true)
+                    ->update(['is_primary' => false, 'updated_at' => $now]);
+
+                \Illuminate\Support\Facades\DB::table('risk_process_mappings')
+                    ->updateOrInsert(
+                        [
+                            'organization_id' => $model->organization_id,
+                            'risk_id' => $model->id,
+                            'business_process_id' => $model->process_id,
+                        ],
+                        [
+                            'is_primary' => true,
+                            'updated_at' => $now,
+                            'created_at' => $now,
+                        ]
+                    );
+            }
+        });
     }
 
     /* ------------------------------------------------------------------ */
@@ -242,6 +268,18 @@ class Risk extends Model
     public function process(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(BusinessProcess::class, 'process_id');
+    }
+
+    /**
+     * Canonical M:N Risk <-> Process mappings (risk_process_mappings).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<BusinessProcess, $this>
+     */
+    public function processes(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(BusinessProcess::class, 'risk_process_mappings', 'risk_id', 'business_process_id')
+            ->withPivot(['organization_id', 'process_activity_id', 'is_primary'])
+            ->withTimestamps();
     }
 
     /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */

@@ -31,13 +31,33 @@ export default function Show({
     control,
     linkedRisks = [],
     linkableRisks = [],
+    linkedProcesses = [],
+    linkableProcesses = [],
     tests = [],
     configuredDetail = null,
     can = {},
 }) {
     const [linking, setLinking] = useState(false);
+    const [linkingProcess, setLinkingProcess] = useState(false);
 
     const linkForm = useForm({ risk_id: '', weight: '', rationale: '', is_key_control: false });
+    const processForm = useForm({ business_process_id: '' });
+
+    const submitLinkProcess = (e) => {
+        e.preventDefault();
+        processForm.post(route('risk.controls.link-process', control.id), {
+            onSuccess: () => {
+                processForm.reset();
+                setLinkingProcess(false);
+            },
+        });
+    };
+
+    const unlinkProcess = (processId, processCode) => {
+        if (window.confirm(`Unlink ${control.control_code} from process ${processCode}?`)) {
+            router.delete(route('risk.controls.unlink-process', [control.id, processId]));
+        }
+    };
 
     const submitLink = (e) => {
         e.preventDefault();
@@ -145,6 +165,8 @@ export default function Show({
                             ['Nature', humanise(control.control_nature) || '-'],
                             ['Frequency', humanise(control.frequency) || '-'],
                             ['Owner', control.owner ?? '-'],
+                            ['Performer', control.performer ?? '-'],
+                            ['Reviewer', control.reviewer ?? '-'],
                             ['Business unit', control.business_unit ?? '-'],
                         ].map(([label, value]) => (
                             <div key={label} className="flex justify-between gap-4">
@@ -288,6 +310,95 @@ export default function Show({
             </Panel>
 
             <Panel
+                title={`Linked Business Processes (${linkedProcesses.length})`}
+                actions={
+                    can.linkProcess && linkableProcesses.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => setLinkingProcess(!linkingProcess)}
+                            className="btn-secondary text-xs inline-flex items-center gap-1"
+                        >
+                            <span className="material-symbols-outlined text-sm">account_tree</span>
+                            {linkingProcess ? 'Cancel' : 'Link a process'}
+                        </button>
+                    )
+                }
+            >
+                {linkingProcess && can.linkProcess && (
+                    <form onSubmit={submitLinkProcess} className="mb-4 p-4 border border-gray-200 rounded-lg bg-gray-50 flex flex-wrap items-end gap-3">
+                        <div className="flex-1 min-w-[220px]">
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">
+                                Business Process <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                                value={processForm.data.business_process_id}
+                                onChange={(e) => processForm.setData('business_process_id', e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                                required
+                            >
+                                <option value="">Select a business process…</option>
+                                {linkableProcesses.map((proc) => (
+                                    <option key={proc.id} value={proc.id}>
+                                        {proc.code} — {proc.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <InputError message={processForm.errors.business_process_id} className="mt-1" />
+                        </div>
+                        <button type="submit" disabled={processForm.processing} className="btn-primary text-xs">
+                            Link Process
+                        </button>
+                    </form>
+                )}
+
+                {linkedProcesses.length === 0 ? (
+                    <EmptyState
+                        icon="account_tree"
+                        title="Not linked to any business process yet."
+                        description="Link this reusable control to every business process where it operates."
+                    />
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="data-table w-full">
+                            <thead>
+                                <tr>
+                                    <th>Process</th>
+                                    <th>Business Unit</th>
+                                    <th>Criticality</th>
+                                    <th />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {linkedProcesses.map((proc) => (
+                                    <tr key={proc.id}>
+                                        <td className="text-sm">
+                                            <Link href={route('risk.processes.show', proc.id)} className="font-medium text-[#1A365D] hover:underline">
+                                                {proc.code}
+                                            </Link>
+                                            <p className="text-xs text-gray-500">{proc.name}</p>
+                                        </td>
+                                        <td className="text-sm text-gray-600">{proc.business_unit ?? '—'}</td>
+                                        <td className="text-sm">{proc.criticality ? humanise(proc.criticality) : '—'}</td>
+                                        <td className="text-right">
+                                            {can.linkProcess && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => unlinkProcess(proc.id, proc.code)}
+                                                    className="text-xs text-red-600 underline"
+                                                >
+                                                    Unlink
+                                                </button>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Panel>
+
+            <Panel
                 title="Testing History"
                 actions={
                     can.createTest && newTest && (
@@ -312,6 +423,7 @@ export default function Show({
                                     <th>Type</th>
                                     <th>Scheduled</th>
                                     <th>Tester</th>
+                                    <th>Evidence</th>
                                     <th>Result</th>
                                     <th>Status</th>
                                 </tr>
@@ -328,6 +440,7 @@ export default function Show({
                                         <td className="text-sm">{humanise(test.test_type)}</td>
                                         <td className="text-sm">{shortDate(test.scheduled_date)}</td>
                                         <td className="text-sm">{test.tester ?? '-'}</td>
+                                        <td className="text-sm text-gray-600">{test.evidence_count ?? 0} file{(test.evidence_count ?? 0) === 1 ? '' : 's'}</td>
                                         <td className="text-sm">{test.result ? humanise(test.result) : <span className="text-gray-400">—</span>}</td>
                                         <td><StatusBadge status={test.status} /></td>
                                     </tr>

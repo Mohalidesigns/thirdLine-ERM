@@ -249,6 +249,7 @@ class RcsaCycleService
             'organization_id' => $assessment->organization_id,
             'assessment_id' => $assessment->id,
             'register_risk_id' => $risk->id,
+            'risk_id' => $risk->risk_id,
             'business_unit_id' => $risk->business_unit_id,
             'process_id' => $risk->process_id,
             'sub_process_id' => $risk->sub_process_id,

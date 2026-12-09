@@ -196,6 +196,12 @@ class WorkflowEngine
 
         $node = $task->instance?->definitionSnapshot()->node($task->node_code) ?? [];
 
+        if ((! empty($node['enforce_sod']) || config('workflow.enforce_sod', false))
+            && $task->instance?->initiated_by !== null
+            && (int) $task->instance->initiated_by === (int) $user->id) {
+            return false;
+        }
+
         if (! empty($node['required_permission']) && ! $user->can($node['required_permission'])) {
             return false;
         }

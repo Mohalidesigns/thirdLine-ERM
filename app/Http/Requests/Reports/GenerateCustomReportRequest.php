@@ -63,7 +63,45 @@ class GenerateCustomReportRequest extends FormRequest
     public const RATINGS = ['Critical', 'High', 'Medium', 'Low'];
 
     /** @var list<string> */
-    public const FORMATS = ['pdf', 'xlsx', 'csv'];
+    public const FORMATS = ['pdf', 'xlsx', 'csv', 'docx'];
+
+    /**
+     * PRA sections (ADR 0032 D5), offered only while PRA is on and only to a
+     * holder of its analytics permission. `pra_analysts` additionally needs
+     * pra.analytics.analyst, so no peer-performance view leaks through here.
+     *
+     * @var array<string, string>
+     */
+    public const PRA_SECTIONS = [
+        'pra_pipeline' => 'PRA pipeline and ratings',
+        'pra_trends' => 'PRA monthly trends',
+        'pra_sla' => 'PRA SLA performance and ageing',
+        'pra_returns' => 'PRA returns, clarifications and reasons',
+        'pra_analysts' => 'PRA per-analyst performance',
+    ];
+
+    /**
+     * The one list the form offers and the validator accepts.
+     *
+     * @return array<string, string>
+     */
+    public static function sectionsFor(?\App\Models\User $user): array
+    {
+        $sections = self::SECTIONS;
+
+        if ($user === null || ! config('features.pra') || ! $user->can('pra.analytics.view')) {
+            return $sections;
+        }
+
+        foreach (self::PRA_SECTIONS as $key => $label) {
+            if ($key === 'pra_analysts' && ! $user->can('pra.analytics.analyst')) {
+                continue;
+            }
+            $sections[$key] = $label;
+        }
+
+        return $sections;
+    }
 
     public function authorize(): bool
     {
@@ -83,7 +121,7 @@ class GenerateCustomReportRequest extends FormRequest
             // 'excel' is accepted as an alias for xlsx because the existing
             // form posts it; html and pptx are gone rather than silently
             // downgraded.
-            'format' => ['nullable', Rule::in(['pdf', 'xlsx', 'excel', 'csv'])],
+            'format' => ['nullable', Rule::in(['pdf', 'xlsx', 'excel', 'csv', 'docx'])],
             'categories' => ['nullable', 'array'],
             'categories.*' => ['integer', Rule::exists('risk_categories', 'id')->where('organization_id', $orgId)],
             'ratings' => ['nullable', 'array'],
@@ -91,7 +129,7 @@ class GenerateCustomReportRequest extends FormRequest
             'business_units' => ['nullable', 'array'],
             'business_units.*' => ['integer', Rule::exists('business_units', 'id')->where('organization_id', $orgId)],
             'sections' => ['nullable', 'array'],
-            'sections.*' => [Rule::in(array_keys(self::SECTIONS))],
+            'sections.*' => [Rule::in(array_keys(self::sectionsFor($this->user())))],
         ];
     }
 }

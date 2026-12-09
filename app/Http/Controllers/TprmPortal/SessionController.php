@@ -28,9 +28,16 @@ class SessionController extends Controller
      * IT DOES NOT LIST THE CLIENTS. A page enumerating every bank running this
      * platform is a customer list, and it would be readable by anybody.
      */
-    public function entry()
+    public function entry(Request $request)
     {
-        return Inertia::render('TprmPortal/Auth/Entry');
+        $loginUrl = $request->session()->get('signed_out_login_url');
+
+        return Inertia::render('TprmPortal/Auth/Entry', [
+            'signedOutClient' => $loginUrl ? [
+                'name' => $request->session()->get('signed_out_client_name'),
+                'login_url' => $loginUrl,
+            ] : null,
+        ]);
     }
 
     public function create(Request $request, Organization $client)
@@ -82,10 +89,21 @@ class SessionController extends Controller
         return redirect()->route($user->mfa_enabled ? 'tprm-portal.mfa.challenge' : 'tprm-portal.mfa.setup');
     }
 
-    public function destroy()
+    public function destroy(Request $request)
     {
+        $orgId = $request->user('tprm-portal')?->organization_id;
+        $client = $orgId ? Organization::query()->find($orgId) : null;
+
         $this->auth->logout();
 
-        return redirect()->route('tprm-portal.entry')->with('success', 'You have been signed out.');
+        $redirect = redirect()->route('tprm-portal.entry')->with('success', 'You have been signed out.');
+
+        if ($client !== null) {
+            $redirect
+                ->with('signed_out_login_url', route('tprm-portal.login', $client))
+                ->with('signed_out_client_name', $client->name);
+        }
+
+        return $redirect;
     }
 }

@@ -23,6 +23,15 @@ class MeasureBreach extends Model
 {
     use BelongsToOrganization, HasFactory;
 
+    public const DISPOSITIONS = [
+        'under_investigation',
+        'accepted_temporary',
+        'control_enhancement_needed',
+        'issue_linked',
+        'reassessment_triggered',
+        'false_positive',
+    ];
+
     protected $fillable = [
         'organization_id',
         'measure_id',
@@ -35,6 +44,13 @@ class MeasureBreach extends Model
         'threshold_value',
         'severity',
         'status',
+        'disposition',
+        'disposition_notes',
+        'disposition_by',
+        'disposition_at',
+        'reassessment_triggered_at',
+        'reassessment_triggered_by',
+        'triggered_rcsa_assessment_id',
         'acknowledged_by',
         'acknowledged_at',
         'resolved_at',
@@ -48,6 +64,8 @@ class MeasureBreach extends Model
         'breached_at' => 'datetime',
         'acknowledged_at' => 'datetime',
         'resolved_at' => 'datetime',
+        'disposition_at' => 'datetime',
+        'reassessment_triggered_at' => 'datetime',
         'value' => 'decimal:6',
         'threshold_value' => 'decimal:6',
     ];
@@ -87,6 +105,24 @@ class MeasureBreach extends Model
     public function linkedIssue(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Issue::class, 'linked_issue_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function dispositionBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'disposition_by');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function reassessmentTriggeredBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reassessment_triggered_by');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\App\Models\Rcsa\RcsaAssessment, $this> */
+    public function triggeredRcsaAssessment(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Rcsa\RcsaAssessment::class, 'triggered_rcsa_assessment_id');
     }
 
     /* ------------------------------------------------------------------ */

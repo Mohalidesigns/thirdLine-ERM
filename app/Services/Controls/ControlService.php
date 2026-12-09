@@ -3,6 +3,7 @@
 namespace App\Services\Controls;
 
 use App\Events\ControlUpdated;
+use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
 use App\Models\Control;
 use App\Models\Risk;
@@ -10,6 +11,7 @@ use App\Models\RiskControlMapping;
 use App\Models\User;
 use App\Services\AuditTrailService;
 use App\Services\ControlEffectivenessService;
+use Illuminate\Support\Facades\DB;
 use ThirdLine\Platform\Tenancy\TenantContext;
 
 /**
@@ -60,6 +62,14 @@ class ControlService
                     'risk_code' => $risk->risk_code,
                     'title' => $risk->title,
                 ])->values()->all(),
+            'processes' => BusinessProcess::where('organization_id', $orgId)
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (BusinessProcess $process) => [
+                    'id' => $process->id,
+                    'code' => $process->code,
+                    'name' => $process->name,
+                ])->values()->all(),
             'options' => [
                 'types' => Control::TYPES,
                 'natures' => Control::NATURES,
@@ -77,7 +87,18 @@ class ControlService
      */
     public function detail(Control $control): array
     {
-        $control->load(['controlOwner', 'businessUnit', 'risks', 'tests.tester']);
+        $control->load([
+            'controlOwner',
+            'performer',
+            'reviewer',
+            'businessUnit',
+            'risks',
+            'processes.businessUnit',
+            'tests.tester',
+            'tests.evidence',
+        ]);
+
+        $linkedProcessIds = $control->processes->modelKeys();
 
         return [
             'control' => $this->present($control),
@@ -91,6 +112,22 @@ class ControlService
                 'control_weight' => (float) (data_get($risk, 'pivot.control_weight') ?? 1.0),
                 'mapping_rationale' => data_get($risk, 'pivot.mapping_rationale'),
             ])->values()->all(),
+            'linkedProcesses' => $control->processes->map(fn (BusinessProcess $process) => [
+                'id' => $process->id,
+                'code' => $process->code,
+                'name' => $process->name,
+                'criticality' => $process->criticality,
+                'business_unit' => $process->businessUnit?->name,
+            ])->values()->all(),
+            'linkableProcesses' => BusinessProcess::where('organization_id', $control->organization_id)
+                ->whereNotIn('id', $linkedProcessIds)
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (BusinessProcess $process) => [
+                    'id' => $process->id,
+                    'code' => $process->code,
+                    'name' => $process->name,
+                ])->values()->all(),
             'tests' => $control->tests->sortByDesc('scheduled_date')->take(10)
                 ->map(fn ($test) => [
                     'id' => $test->getKey(),
@@ -101,6 +138,7 @@ class ControlService
                     'result' => data_get($test, 'result'),
                     'scheduled_date' => optional(data_get($test, 'scheduled_date'))->toDateString(),
                     'tester' => data_get($test, 'tester.name'),
+                    'evidence_count' => $test->relationLoaded('evidence') ? $test->evidence->count() : 0,
                 ])->values()->all(),
             // Risks this control could still be mapped to — the "Link to Risk"
             // dropdown. A risk already mapped is not offered again; the mapping
@@ -133,6 +171,10 @@ class ControlService
             'automation_level' => $control->automation_level,
             'owner_id' => $control->owner_id,
             'owner' => $control->controlOwner?->name,
+            'performer_id' => $control->performer_id,
+            'performer' => $control->performer?->name,
+            'reviewer_id' => $control->reviewer_id,
+            'reviewer' => $control->reviewer?->name,
             'business_unit_id' => $control->business_unit_id,
             'business_unit' => $control->businessUnit?->name,
             'effectiveness_rating' => $control->effectiveness_rating,
@@ -160,7 +202,8 @@ class ControlService
     public function create(array $validated, int $organizationId, ?int $userId): Control
     {
         $riskIds = $validated['risk_ids'] ?? [];
-        unset($validated['risk_ids']);
+        $processIds = $validated['process_ids'] ?? [];
+        unset($validated['risk_ids'], $validated['process_ids']);
 
         $control = Control::create(array_merge($validated, [
             'organization_id' => $organizationId,
@@ -176,6 +219,16 @@ class ControlService
                 'organization_id' => $organizationId,
                 'mapping_rationale' => 'Linked during control creation',
                 'created_by' => $userId,
+            ]);
+        }
+
+        foreach ($processIds as $processId) {
+            DB::table('control_process_mappings')->insertOrIgnore([
+                'organization_id' => $organizationId,
+                'control_id' => $control->id,
+                'business_process_id' => (int) $processId,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
         }
 
@@ -276,6 +329,67 @@ class ControlService
             ->delete();
 
         $this->effectiveness->recalculateForRisk($risk);
+    }
+
+    /**
+     * Phase D (#28) — Link a reusable Control to a Business Process via canonical M:N table.
+     *
+     * @return array{process: BusinessProcess, linked: bool}
+     */
+    public function linkProcess(Control $control, int $processId, ?int $userId = null): array
+    {
+        $process = BusinessProcess::where('organization_id', $control->organization_id)
+            ->findOrFail($processId);
+
+        $exists = DB::table('control_process_mappings')
+            ->where('organization_id', $control->organization_id)
+            ->where('control_id', $control->id)
+            ->where('business_process_id', $process->id)
+            ->exists();
+
+        if ($exists) {
+            return ['process' => $process, 'linked' => false];
+        }
+
+        DB::table('control_process_mappings')->insert([
+            'organization_id' => $control->organization_id,
+            'control_id' => $control->id,
+            'business_process_id' => $process->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        AuditTrailService::record(
+            $control,
+            'process_linked',
+            fieldChanged: 'processes',
+            newValue: $process->code,
+            reason: "Linked control {$control->control_code} to process {$process->code}",
+        );
+
+        return ['process' => $process, 'linked' => true];
+    }
+
+    /**
+     * Phase D (#28) — Unlink a Control from a Business Process.
+     */
+    public function unlinkProcess(Control $control, BusinessProcess $process): void
+    {
+        abort_if((int) $process->organization_id !== (int) $control->organization_id, 404);
+
+        DB::table('control_process_mappings')
+            ->where('organization_id', $control->organization_id)
+            ->where('control_id', $control->id)
+            ->where('business_process_id', $process->id)
+            ->delete();
+
+        AuditTrailService::record(
+            $control,
+            'process_unlinked',
+            fieldChanged: 'processes',
+            oldValue: $process->code,
+            reason: "Unlinked control {$control->control_code} from process {$process->code}",
+        );
     }
 
     /**

@@ -33,6 +33,8 @@ class IncidentRequest extends FormRequest
             'business_unit_id' => ['nullable', 'exists:business_units,id'],
             'entity_id' => ['nullable', 'exists:business_units,id'],
             'process_id' => ['nullable', 'exists:business_processes,id'],
+            'process_activity_id' => ['nullable', 'exists:process_activities,id'],
+            'control_id' => ['nullable', 'exists:controls,id'],
             'owner_id' => ['nullable', 'exists:users,id'],
             'investigator_id' => ['nullable', 'exists:users,id'],
             'near_miss' => ['nullable', 'boolean'],

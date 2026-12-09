@@ -72,6 +72,7 @@ class StoreRegisterRiskRequest extends FormRequest
 
         return [
             /* --- Placement, workbook columns B to E ---------------------- */
+            'risk_id' => ['nullable', 'integer', $tenant('risks')],
             'business_unit_id' => ['required', 'integer', $tenant('business_units')],
             'process_id' => ['nullable', 'integer', $tenant('business_processes')],
             'sub_process_id' => ['nullable', 'integer', $tenant('business_processes')],

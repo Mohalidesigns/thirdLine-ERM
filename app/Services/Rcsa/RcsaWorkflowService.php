@@ -104,6 +104,8 @@ class RcsaWorkflowService
      */
     public function approve(RcsaAssessment $assessment, User $actor, ?string $reason = null, ?Request $request = null): RcsaAssessment
     {
+        $this->assertSegregationOfDuties($assessment, $actor, 'approve');
+
         return $this->transition(
             $assessment,
             RcsaAssessment::SUBMITTED,
@@ -125,6 +127,8 @@ class RcsaWorkflowService
      */
     public function claim(RcsaAssessment $assessment, User $actor, ?Request $request = null): RcsaAssessment
     {
+        $this->assertSegregationOfDuties($assessment, $actor, 'review');
+
         if ($assessment->status === RcsaAssessment::UNDER_REVIEW
             && $assessment->reviewer_id !== null
             && $assessment->reviewer_id !== $actor->id) {
@@ -156,7 +160,9 @@ class RcsaWorkflowService
      */
     public function validate(RcsaAssessment $assessment, User $actor, ?string $reason = null, ?Request $request = null): RcsaAssessment
     {
-        return $this->transition(
+        $this->assertSegregationOfDuties($assessment, $actor, 'validate');
+
+        $validated = $this->transition(
             $assessment,
             RcsaAssessment::VALIDATED,
             $actor,
@@ -171,6 +177,11 @@ class RcsaWorkflowService
                 'escalation_reason' => null,
             ],
         );
+
+        // Phase 2: idempotently sync any Central Risk Register-linked lines back to `risks`.
+        app(RcsaRegisterSyncService::class)->syncValidatedAssessment($validated, $actor);
+
+        return $validated;
     }
 
     /**
@@ -355,6 +366,16 @@ class RcsaWorkflowService
                 'at' => $row->created_at?->toDateTimeString(),
             ])
             ->all();
+    }
+
+    private function assertSegregationOfDuties(RcsaAssessment $assessment, User $actor, string $action): void
+    {
+        if ($assessment->submitted_by !== null && (int) $assessment->submitted_by === (int) $actor->id) {
+            throw new RuntimeException(sprintf(
+                'Segregation of duties violation: the person who submitted this RCSA assessment cannot %s it.',
+                $action,
+            ));
+        }
     }
 
     private function log(

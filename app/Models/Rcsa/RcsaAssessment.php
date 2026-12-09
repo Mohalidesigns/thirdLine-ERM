@@ -2,6 +2,7 @@
 
 namespace App\Models\Rcsa;
 
+use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -83,6 +84,7 @@ class RcsaAssessment extends Model
         'organization_id',
         'cycle_id',
         'business_unit_id',
+        'business_process_id',
         'status',
         'assigned_to',
         'reviewer_id',
@@ -145,6 +147,12 @@ class RcsaAssessment extends Model
     public function businessUnit(): BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class);
+    }
+
+    /** @return BelongsTo<BusinessProcess, $this> */
+    public function process(): BelongsTo
+    {
+        return $this->belongsTo(BusinessProcess::class, 'business_process_id');
     }
 
     /** @return BelongsTo<User, $this> */

@@ -9,6 +9,7 @@ use App\Models\Issue;
 use App\Models\LossEvent;
 use App\Models\Risk;
 use App\Models\TreatmentPlan;
+use App\Services\Processes\ProcessCoverageAnalyticsService;
 use App\Services\Quantification\IcaapService;
 use App\Services\RiskAppetiteService;
 use ThirdLine\Platform\Tenancy\TenantContext;
@@ -33,7 +34,10 @@ use ThirdLine\Platform\Tenancy\TenantContext;
  */
 class BoardReportService
 {
-    public function __construct(private readonly IcaapService $icaap) {}
+    public function __construct(
+        private readonly IcaapService $icaap,
+        private readonly ProcessCoverageAnalyticsService $processCoverage,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -289,13 +293,24 @@ class BoardReportService
 
         $boardActions = $overdueTreatments->concat($pendingApprovals)->take(6)->values();
 
+        // Phase H: Process-driven risk coverage snapshot for Board Risk Committee visibility.
+        $coverage = $this->processCoverage->coverageMatrix($orgId);
+        $processCoverage = [
+            'summary' => $coverage['summary'],
+            'blind_spot_processes' => array_values(array_slice(
+                array_filter($coverage['matrix'], fn (array $row) => $row['blind_spots'] !== []),
+                0,
+                5
+            )),
+        ];
+
         return compact(
             'criticalRisksForBoard', 'criticalRisks', 'appetiteUtilization',
-            'appetiteCategoriesWithTolerance',
+            'appetiteCategoriesWithTolerance', 'appetiteBreaches',
             'controlEffectiveness', 'riskProfileScore',
             'profileChartData', 'appetiteChartData',
             'executiveSummary', 'capitalAdequacyRatio', 'capitalAdequacyMinimum',
-            'boardActions'
+            'boardActions', 'processCoverage'
         );
     }
 

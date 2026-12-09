@@ -3,7 +3,7 @@ import RichTextViewer from '@/Components/RichTextViewer';
 import SeverityBadge from '@/Components/SeverityBadge';
 import VerificationBadge from '@/Components/VerificationBadge';
 import AppLayout from '@/Layouts/AppLayout';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Modal, PageHeader, StatusBadge } from '@thirdline/ui';
 import { formatDateTime } from '@thirdline/ui/utils';
 import { useState } from 'react';
@@ -158,6 +158,44 @@ export default function Show({
                             >
                                 Close Incident
                             </button>
+                        )}
+
+                        {incident.linked_loss_event ? (
+                            <Link
+                                href={route('risk.loss-events.show', incident.linked_loss_event.id)}
+                                className="px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                            >
+                                Loss Event {incident.linked_loss_event.event_reference}
+                            </Link>
+                        ) : (
+                            can.promoteToLossEvent && (
+                                <button
+                                    type="button"
+                                    className="px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                                    onClick={() => router.post(route('risk.incidents.promote-loss-event', incident.id))}
+                                >
+                                    Promote to Loss Event
+                                </button>
+                            )
+                        )}
+
+                        {incident.linked_issue ? (
+                            <Link
+                                href={route('risk.issues.show', incident.linked_issue.id)}
+                                className="px-3 py-1.5 rounded-md text-sm font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100"
+                            >
+                                Issue {incident.linked_issue.issue_reference}
+                            </Link>
+                        ) : (
+                            can.createIssue && (
+                                <button
+                                    type="button"
+                                    className="px-3 py-1.5 rounded-md text-sm font-medium bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100"
+                                    onClick={() => router.post(route('risk.incidents.issues.store', incident.id))}
+                                >
+                                    Raise Issue
+                                </button>
+                            )
                         )}
 
                         {can.reopen && incident.status === 'Closed' && (

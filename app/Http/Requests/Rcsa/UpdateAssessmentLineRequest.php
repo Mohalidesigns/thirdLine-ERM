@@ -62,6 +62,8 @@ class UpdateAssessmentLineRequest extends FormRequest
             'inherent_impact' => ['nullable', 'integer', Rule::in($impact)],
             'existing_control' => ['nullable', 'string', 'max:5000'],
             'control_effectiveness' => ['nullable', 'string', Rule::in($controlLabels)],
+            'design_effectiveness' => ['nullable', 'string', Rule::in(RcsaAssessmentLine::EFFECTIVENESS_RATINGS)],
+            'operating_effectiveness' => ['nullable', 'string', Rule::in(RcsaAssessmentLine::EFFECTIVENESS_RATINGS)],
 
             'residual_likelihood' => ['nullable', 'integer', Rule::in($likelihood)],
             'residual_impact' => ['nullable', 'integer', Rule::in($impact)],

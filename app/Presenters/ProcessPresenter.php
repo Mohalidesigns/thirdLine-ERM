@@ -4,14 +4,24 @@ namespace App\Presenters;
 
 use App\Grids\GridRegistry;
 use App\Models\BusinessProcess;
+use App\Models\BusinessProcessVersion;
 use App\Models\BusinessUnit;
+use App\Models\Control;
 use App\Models\Entity;
+use App\Models\Issue;
+use App\Models\KeyRiskIndicator;
 use App\Models\Organization;
+use App\Models\ProcessActivity;
 use App\Models\ProcessGroup;
+use App\Models\Rcsa\RcsaAssessment;
+use App\Models\Rcsa\RcsaRegisterRisk;
 use App\Models\Risk;
 use App\Models\RiskAuditTrail;
 use App\Models\User;
 use App\Policies\EntityPolicy;
+use App\Services\Events\RiskEventUnificationService;
+use App\Services\Processes\ProcessCoverageAnalyticsService;
+use App\Services\Processes\ProcessRiskAggregationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use ThirdLine\Platform\Tenancy\TenantContext;
@@ -27,6 +37,9 @@ class ProcessPresenter
 
     public function __construct(
         private readonly GridPresenter $grids,
+        private readonly ProcessCoverageAnalyticsService $coverageAnalytics,
+        private readonly ProcessRiskAggregationService $aggregation,
+        private readonly RiskEventUnificationService $eventUnification,
     ) {}
 
     /**
@@ -36,46 +49,81 @@ class ProcessPresenter
      *
      * @return array<string, mixed>
      */
-    public function dashboard(Organization $org, User $user): array
+    public function dashboard(Organization $org, User $user, ?Request $request = null): array
     {
         $orgId = (int) $org->id;
 
-        $totalProcesses = BusinessProcess::query()
-            ->where('organization_id', $orgId)
-            ->whereNull('parent_id')
-            ->where('is_active', true)
-            ->count();
+        $filterBuId = $request?->filled('business_unit_id') ? (int) $request->query('business_unit_id') : null;
+        $filterGroupId = $request?->filled('process_group_id') ? (int) $request->query('process_group_id') : null;
+        $filterOwnerId = $request?->filled('owner_id') ? (int) $request->query('owner_id') : null;
+        $filterCriticality = $request?->filled('criticality') && in_array((string) $request->query('criticality'), BusinessProcess::CRITICALITIES, true)
+            ? (string) $request->query('criticality')
+            : null;
+        $filterStatus = $request?->filled('status') && in_array((string) $request->query('status'), BusinessProcess::STATUSES, true)
+            ? (string) $request->query('status')
+            : null;
 
-        $totalSubProcesses = BusinessProcess::query()
-            ->where('organization_id', $orgId)
-            ->whereNotNull('parent_id')
-            ->where('is_active', true)
-            ->count();
+        $applyProcessFilters = static function ($query, string $prefix = '') use ($filterBuId, $filterGroupId, $filterOwnerId, $filterCriticality, $filterStatus): void {
+            $col = static fn (string $c) => $prefix !== '' ? "{$prefix}.{$c}" : $c;
+            if ($filterStatus !== null) {
+                $query->where($col('status'), $filterStatus);
+            } else {
+                $query->where($col('is_active'), true);
+            }
+            if ($filterBuId !== null) {
+                $query->where($col('business_unit_id'), $filterBuId);
+            }
+            if ($filterGroupId !== null) {
+                $query->where($col('process_group_id'), $filterGroupId);
+            }
+            if ($filterOwnerId !== null) {
+                $query->where($col('owner_id'), $filterOwnerId);
+            }
+            if ($filterCriticality !== null) {
+                $query->where($col('criticality'), $filterCriticality);
+            }
+        };
+
+        $topBase = BusinessProcess::query()->where('organization_id', $orgId)->whereNull('parent_id');
+        $applyProcessFilters($topBase);
+        $totalProcesses = (clone $topBase)->count();
+
+        $subBase = BusinessProcess::query()->where('organization_id', $orgId)->whereNotNull('parent_id');
+        $applyProcessFilters($subBase);
+        $totalSubProcesses = (clone $subBase)->count();
 
         $totalGroups = ProcessGroup::query()
             ->where('organization_id', $orgId)
             ->where('status', ProcessGroup::STATUS_ACTIVE)
+            ->when($filterBuId !== null, fn ($q) => $q->where('business_unit_id', $filterBuId))
+            ->when($filterGroupId !== null, fn ($q) => $q->where('id', $filterGroupId))
             ->count();
 
-        $criticalProcesses = BusinessProcess::query()
-            ->where('organization_id', $orgId)
-            ->whereNull('parent_id')
-            ->where('is_active', true)
-            ->where('criticality', 'critical')
-            ->count();
+        $criticalProcesses = (clone $topBase)->where('criticality', 'critical')->count();
 
-        // Active top-level processes with at least one non-deleted risk in the same org.
-        $processesWithRisks = (int) DB::table('business_processes as bp')
+        // Active top-level processes with at least one non-deleted risk (direct FK or M:N mapping).
+        $withRisksQuery = DB::table('business_processes as bp')
             ->where('bp.organization_id', $orgId)
             ->whereNull('bp.deleted_at')
-            ->whereNull('bp.parent_id')
-            ->where('bp.is_active', true)
-            ->whereExists(function ($sub) use ($orgId): void {
-                $sub->select(DB::raw(1))
-                    ->from('risks as r')
-                    ->whereColumn('r.process_id', 'bp.id')
-                    ->where('r.organization_id', $orgId)
-                    ->whereNull('r.deleted_at');
+            ->whereNull('bp.parent_id');
+        $applyProcessFilters($withRisksQuery, 'bp');
+        $processesWithRisks = (int) $withRisksQuery
+            ->where(function ($outer) use ($orgId): void {
+                $outer->whereExists(function ($sub) use ($orgId): void {
+                    $sub->select(DB::raw(1))
+                        ->from('risks as r')
+                        ->whereColumn('r.process_id', 'bp.id')
+                        ->where('r.organization_id', $orgId)
+                        ->whereNull('r.deleted_at');
+                })->orWhereExists(function ($sub) use ($orgId): void {
+                    $sub->select(DB::raw(1))
+                        ->from('risk_process_mappings as rpm')
+                        ->join('risks as r', 'r.id', '=', 'rpm.risk_id')
+                        ->whereColumn('rpm.business_process_id', 'bp.id')
+                        ->where('rpm.organization_id', $orgId)
+                        ->where('r.organization_id', $orgId)
+                        ->whereNull('r.deleted_at');
+                });
             })
             ->count();
 
@@ -86,49 +134,67 @@ class ProcessPresenter
             : null;
 
         // Pre-aggregate counts per process_group_id in plain SQL (MariaDB 10.4 ∩ MySQL 8.0.46, zero N+1).
-        $topByGroup = DB::table('business_processes')
+        $topByGroupQuery = DB::table('business_processes')
             ->where('organization_id', $orgId)
             ->whereNull('deleted_at')
-            ->whereNull('parent_id')
-            ->where('is_active', true)
+            ->whereNull('parent_id');
+        $applyProcessFilters($topByGroupQuery);
+        $topByGroup = $topByGroupQuery
             ->selectRaw('process_group_id, COUNT(*) as cnt')
             ->groupBy('process_group_id')
             ->get()
             ->keyBy(static fn ($row) => $row->process_group_id === null ? 'ungrouped' : (string) $row->process_group_id);
 
-        $subByGroup = DB::table('business_processes')
+        $subByGroupQuery = DB::table('business_processes')
             ->where('organization_id', $orgId)
             ->whereNull('deleted_at')
-            ->whereNotNull('parent_id')
-            ->where('is_active', true)
+            ->whereNotNull('parent_id');
+        $applyProcessFilters($subByGroupQuery);
+        $subByGroup = $subByGroupQuery
             ->selectRaw('process_group_id, COUNT(*) as cnt')
             ->groupBy('process_group_id')
             ->get()
             ->keyBy(static fn ($row) => $row->process_group_id === null ? 'ungrouped' : (string) $row->process_group_id);
 
-        $risksByGroup = DB::table('risks as r')
-            ->join('business_processes as bp', 'bp.id', '=', 'r.process_id')
-            ->where('r.organization_id', $orgId)
-            ->whereNull('r.deleted_at')
+        // Unique linked risks per process_group_id (both direct risks.process_id and M:N risk_process_mappings).
+        $groupProcessRowsQuery = DB::table('business_processes as bp')
             ->where('bp.organization_id', $orgId)
-            ->whereNull('bp.deleted_at')
-            ->where('bp.is_active', true)
-            ->selectRaw('bp.process_group_id, COUNT(DISTINCT r.id) as cnt')
-            ->groupBy('bp.process_group_id')
-            ->get()
-            ->keyBy(static fn ($row) => $row->process_group_id === null ? 'ungrouped' : (string) $row->process_group_id);
+            ->whereNull('bp.deleted_at');
+        $applyProcessFilters($groupProcessRowsQuery, 'bp');
+        $groupProcessRows = $groupProcessRowsQuery->get(['bp.id', 'bp.process_group_id']);
+        $groupProcessIds = $groupProcessRows->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $groupAgg = $this->aggregation->forProcesses($orgId, $groupProcessIds);
+        $riskSetsByGroup = [];
+        foreach ($groupProcessRows as $gp) {
+            $gKey = $gp->process_group_id === null ? 'ungrouped' : (string) $gp->process_group_id;
+            foreach ($groupAgg[(int) $gp->id]['risk_ids'] ?? [] as $rid) {
+                $riskSetsByGroup[$gKey][$rid] = true;
+            }
+        }
+        $risksByGroup = collect($riskSetsByGroup)->map(static fn (array $set) => (object) ['cnt' => count($set)]);
 
-        $mappedByGroup = DB::table('business_processes as bp')
+        $mappedByGroupQuery = DB::table('business_processes as bp')
             ->where('bp.organization_id', $orgId)
             ->whereNull('bp.deleted_at')
-            ->whereNull('bp.parent_id')
-            ->where('bp.is_active', true)
-            ->whereExists(function ($sub) use ($orgId): void {
-                $sub->select(DB::raw(1))
-                    ->from('risks as r')
-                    ->whereColumn('r.process_id', 'bp.id')
-                    ->where('r.organization_id', $orgId)
-                    ->whereNull('r.deleted_at');
+            ->whereNull('bp.parent_id');
+        $applyProcessFilters($mappedByGroupQuery, 'bp');
+        $mappedByGroup = $mappedByGroupQuery
+            ->where(function ($outer) use ($orgId): void {
+                $outer->whereExists(function ($sub) use ($orgId): void {
+                    $sub->select(DB::raw(1))
+                        ->from('risks as r')
+                        ->whereColumn('r.process_id', 'bp.id')
+                        ->where('r.organization_id', $orgId)
+                        ->whereNull('r.deleted_at');
+                })->orWhereExists(function ($sub) use ($orgId): void {
+                    $sub->select(DB::raw(1))
+                        ->from('risk_process_mappings as rpm')
+                        ->join('risks as r', 'r.id', '=', 'rpm.risk_id')
+                        ->whereColumn('rpm.business_process_id', 'bp.id')
+                        ->where('rpm.organization_id', $orgId)
+                        ->where('r.organization_id', $orgId)
+                        ->whereNull('r.deleted_at');
+                });
             })
             ->selectRaw('bp.process_group_id, COUNT(*) as cnt')
             ->groupBy('bp.process_group_id')
@@ -139,6 +205,7 @@ class ProcessPresenter
             ->with('businessUnit:id,name')
             ->where('organization_id', $orgId)
             ->active()
+            ->when($filterGroupId !== null, fn ($q) => $q->where('id', $filterGroupId))
             ->ordered()
             ->get(['id', 'code', 'name', 'business_unit_id', 'sort_order']);
 
@@ -160,7 +227,7 @@ class ProcessPresenter
         })->values()->all();
 
         $ungroupedTop = (int) ($topByGroup->get('ungrouped')->cnt ?? 0);
-        if ($ungroupedTop > 0) {
+        if ($ungroupedTop > 0 && $filterGroupId === null) {
             $ungroupedMapped = (int) ($mappedByGroup->get('ungrouped')->cnt ?? 0);
             $byGroup[] = [
                 'group_id' => null,
@@ -175,10 +242,7 @@ class ProcessPresenter
         }
 
         // Breakdown by ERM criticality (never bcms_processes.criticality_tier).
-        $criticalityCounts = BusinessProcess::query()
-            ->where('organization_id', $orgId)
-            ->whereNull('parent_id')
-            ->where('is_active', true)
+        $criticalityCounts = (clone $topBase)
             ->whereNotNull('criticality')
             ->selectRaw('criticality, COUNT(*) as cnt')
             ->groupBy('criticality')
@@ -190,7 +254,7 @@ class ProcessPresenter
         ], BusinessProcess::CRITICALITIES);
 
         // Attention table: Critical / High active top-level processes with zero linked risks.
-        $unmappedCritical = BusinessProcess::query()
+        $unmappedCriticalQuery = BusinessProcess::query()
             ->with([
                 'processGroup:id,name',
                 'businessUnit:id,name',
@@ -198,9 +262,12 @@ class ProcessPresenter
             ])
             ->where('organization_id', $orgId)
             ->whereNull('parent_id')
-            ->where('is_active', true)
             ->whereIn('criticality', ['critical', 'high'])
             ->doesntHave('risks')
+            ->doesntHave('mappedRisks');
+        $applyProcessFilters($unmappedCriticalQuery);
+
+        $unmappedCritical = $unmappedCriticalQuery
             ->orderByRaw("CASE criticality WHEN 'critical' THEN 1 WHEN 'high' THEN 2 ELSE 3 END")
             ->orderBy('name')
             ->limit(20)
@@ -218,6 +285,41 @@ class ProcessPresenter
             ->values()
             ->all();
 
+        $filterOptions = [
+            'businessUnits' => BusinessUnit::query()
+                ->where('organization_id', $orgId)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(static fn (BusinessUnit $bu) => ['id' => $bu->id, 'name' => $bu->name])
+                ->values()
+                ->all(),
+            'processGroups' => ProcessGroup::query()
+                ->where('organization_id', $orgId)
+                ->active()
+                ->ordered()
+                ->get(['id', 'name'])
+                ->map(static fn (ProcessGroup $g) => ['id' => $g->id, 'name' => $g->name])
+                ->values()
+                ->all(),
+            'owners' => User::query()
+                ->where('organization_id', $orgId)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(static fn (User $u) => ['id' => $u->id, 'name' => $u->name])
+                ->values()
+                ->all(),
+            'criticalities' => BusinessProcess::CRITICALITIES,
+            'statuses' => BusinessProcess::STATUSES,
+        ];
+
+        $coverageAnalytics = $this->coverageAnalytics->coverageMatrix($orgId, [
+            'business_unit_id' => $filterBuId,
+            'process_group_id' => $filterGroupId,
+            'owner_id' => $filterOwnerId,
+            'criticality' => $filterCriticality,
+            'status' => $filterStatus,
+        ]);
+
         return [
             'kpis' => [
                 'total_processes' => $totalProcesses,
@@ -231,6 +333,15 @@ class ProcessPresenter
             'byGroup' => $byGroup,
             'byCriticality' => $byCriticality,
             'unmappedCritical' => $unmappedCritical,
+            'coverageAnalytics' => $coverageAnalytics,
+            'filters' => [
+                'business_unit_id' => $filterBuId,
+                'process_group_id' => $filterGroupId,
+                'owner_id' => $filterOwnerId,
+                'criticality' => $filterCriticality,
+                'status' => $filterStatus,
+            ],
+            'filterOptions' => $filterOptions,
             'can' => [
                 'create' => $user->can('create', BusinessProcess::class),
                 'manageGroups' => $user->can('create', ProcessGroup::class),
@@ -288,11 +399,18 @@ class ProcessPresenter
      */
     public function show(BusinessProcess $process, User $user): array
     {
+        $orgId = (int) $process->organization_id;
+
         $process->load([
             'processGroup:id,code,name,apqc_code',
             'businessUnit:id,code,name',
             'owner:id,name,email',
+            'riskOwner:id,name,email',
             'parent:id,code,name',
+            'supportingBusinessUnits:id,code,name',
+            'upstreamProcesses:id,code,name',
+            'downstreamProcesses:id,code,name',
+            'activities' => fn ($q) => $q->with('owner:id,name')->orderBy('sequence')->orderBy('code'),
             'subProcesses' => fn ($q) => $q
                 ->with('owner:id,name')
                 ->withCount('risks')
@@ -304,19 +422,23 @@ class ProcessPresenter
                 ->with('changedByUser:id,name')
                 ->orderByDesc('changed_at')
                 ->limit(50),
+            'versions' => fn ($q) => $q
+                ->with('author:id,name')
+                ->orderByDesc('version_number')
+                ->limit(50),
         ]);
 
-        // `process.view` is not `risk.view` and not `entity.view`: a role can hold the
-        // first without the others (no shipped role does since the 2026-11-27 owner
-        // decision withheld it from risk champions — this is defence in depth), and a
-        // branch-pinned user holds the others only for their own subtree. Linked risks and entities are register and scoping data,
-        // so they are listed on THOSE modules' terms — permission plus graph reach — the
-        // same rule their own index pages and route bindings apply. Counts stay
-        // process-wide; rows do not.
+        // Phase A: use shared ProcessRiskAggregationService so Process Detail and Process Dashboard
+        // always agree on unique Risk, Control, KRI, Issue, and Event IDs.
+        $agg = $this->aggregation->forProcess($orgId, (int) $process->id);
+        $allProcessRiskIds = $agg['risk_ids'];
+        $riskTotal = count($allProcessRiskIds);
+
         $canViewRisks = $user->can('risk.view');
-        $riskTotal = $process->risks()->count();
-        $visibleRisks = $canViewRisks
-            ? $process->risks()
+        $visibleRisks = ($canViewRisks && $allProcessRiskIds !== [])
+            ? Risk::query()
+                ->where('organization_id', $orgId)
+                ->whereIn('id', $allProcessRiskIds)
                 ->visibleTo($user)
                 ->with([
                     'entity:id,entity_code,name',
@@ -329,11 +451,77 @@ class ProcessPresenter
                 ->get()
             : collect();
 
+        $allControlIds = $agg['control_ids'];
+        $canViewControls = $user->can('control.view');
+        $controlTotal = count($allControlIds);
+        $visibleControls = ($canViewControls && $allControlIds !== [])
+            ? Control::query()
+                ->where('organization_id', $orgId)
+                ->whereIn('id', $allControlIds)
+                ->visibleTo($user)
+                ->with('owner:id,name')
+                ->orderBy('control_code')
+                ->limit(self::LINKED_ROW_LIMIT)
+                ->get()
+            : collect();
+
+        $allKriIds = $agg['kri_ids'];
+        $canViewKris = $user->can('kri.view');
+        $kriTotal = count($allKriIds);
+        $visibleKris = ($canViewKris && $allKriIds !== [])
+            ? KeyRiskIndicator::query()
+                ->where('organization_id', $orgId)
+                ->whereIn('id', $allKriIds)
+                ->visibleTo($user)
+                ->with('owner:id,name')
+                ->orderBy('kri_code')
+                ->limit(self::LINKED_ROW_LIMIT)
+                ->get()
+            : collect();
+
+        // Linked RCSA Universe Risks.
+        $canViewRcsa = $user->can('rcsa.view') || $user->can('rcsa_universe.view');
+        $rcsaBaseQuery = RcsaRegisterRisk::query()
+            ->where('organization_id', $orgId)
+            ->where(function ($q) use ($process): void {
+                $q->where('process_id', $process->id)
+                    ->orWhere('sub_process_id', $process->id);
+            });
+        $rcsaTotal = (clone $rcsaBaseQuery)->count();
+        $visibleRcsaRisks = $canViewRcsa
+            ? (clone $rcsaBaseQuery)
+                ->orderBy('risk_no')
+                ->limit(self::LINKED_ROW_LIMIT)
+                ->get(['id', 'risk_no', 'potential_risk', 'risk_category', 'status', 'updated_at'])
+            : collect();
+
+        $allIssueIds = $agg['issue_ids'];
+        $canViewIssues = $user->can('issue.view');
+        $issueTotal = count($allIssueIds);
+        $visibleIssues = ($canViewIssues && $allIssueIds !== [])
+            ? Issue::query()
+                ->where('organization_id', $orgId)
+                ->whereIn('id', $allIssueIds)
+                ->visibleTo($user)
+                ->with('owner:id,name')
+                ->orderByDesc('created_at')
+                ->limit(self::LINKED_ROW_LIMIT)
+                ->get()
+            : collect();
+
         $entityTotal = $process->entities->count();
         $rootPath = EntityPolicy::subtreePathFor($user);
         $visibleEntities = $user->can('entity.view')
             ? $process->entities->filter(static fn (Entity $entity) => EntityPolicy::withinResolvedReach($user, $rootPath, $entity))->values()
             : collect();
+
+        $owners = User::query()
+            ->where('organization_id', $orgId)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(static fn (User $u) => ['id' => $u->id, 'name' => $u->name])
+            ->values()
+            ->all();
 
         return [
             'process' => [
@@ -342,6 +530,11 @@ class ProcessPresenter
                 'apqc_code' => $process->apqc_code,
                 'name' => $process->name,
                 'description' => $process->description,
+                'objectives' => $process->objectives,
+                'regulatory_relevance' => $process->regulatory_relevance,
+                'key_systems' => array_values((array) ($process->key_systems ?? [])),
+                'third_party_dependencies' => array_values((array) ($process->third_party_dependencies ?? [])),
+                'current_version' => (int) ($process->current_version ?? 1),
                 'is_sub_process' => $process->parent_id !== null,
                 'parent' => $process->parent ? [
                     'id' => $process->parent->id,
@@ -360,15 +553,55 @@ class ProcessPresenter
                     'code' => $process->businessUnit->code,
                     'name' => $process->businessUnit->name,
                 ] : null,
+                'supporting_business_units' => $process->supportingBusinessUnits->map(static fn (BusinessUnit $bu) => [
+                    'id' => $bu->id,
+                    'code' => $bu->code,
+                    'name' => $bu->name,
+                ])->values()->all(),
+                'upstream_processes' => $process->upstreamProcesses->map(static fn (BusinessProcess $p) => [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'url' => route('risk.processes.show', $p),
+                ])->values()->all(),
+                'downstream_processes' => $process->downstreamProcesses->map(static fn (BusinessProcess $p) => [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'url' => route('risk.processes.show', $p),
+                ])->values()->all(),
                 'owner' => $process->owner ? [
                     'id' => $process->owner->id,
                     'name' => $process->owner->name,
                     'email' => $process->owner->email,
                 ] : null,
+                'risk_owner' => $process->riskOwner ? [
+                    'id' => $process->riskOwner->id,
+                    'name' => $process->riskOwner->name,
+                    'email' => $process->riskOwner->email,
+                ] : null,
                 'criticality' => $process->criticality,
+                'frequency' => $process->frequency,
+                'status' => $process->status ?? ($process->is_active ? 'active' : 'inactive'),
+                'effective_date' => optional($process->effective_date)->toDateString(),
+                'last_review_date' => optional($process->last_review_date)->toDateString(),
+                'next_review_date' => optional($process->next_review_date)->toDateString(),
                 'is_active' => (bool) $process->is_active,
                 'updated_at' => optional($process->updated_at)->toIso8601String(),
             ],
+            'activities' => $process->activities->map(static fn (ProcessActivity $a) => [
+                'id' => $a->id,
+                'code' => $a->code,
+                'name' => $a->name,
+                'description' => $a->description,
+                'owner_id' => $a->owner_id,
+                'owner_name' => $a->owner?->name,
+                'sequence' => $a->sequence,
+                'inputs' => $a->inputs,
+                'outputs' => $a->outputs,
+                'systems_used' => $a->systems_used,
+                'status' => $a->status,
+            ])->values()->all(),
             'subProcesses' => $process->subProcesses->map(static fn (BusinessProcess $sub) => [
                 'id' => $sub->id,
                 'code' => $sub->code,
@@ -400,13 +633,97 @@ class ProcessPresenter
                 'library_code' => $risk->libraryItem?->code,
                 'url' => route('risk.register.show', $risk),
             ])->values()->all(),
+            'controls' => $visibleControls->map(static fn (Control $c) => [
+                'id' => $c->id,
+                'control_code' => $c->control_code,
+                'name' => $c->name,
+                'control_type' => $c->control_type,
+                'control_nature' => $c->control_nature,
+                'effectiveness_rating' => $c->effectiveness_rating,
+                'owner_name' => $c->owner?->name,
+                'status' => $c->status,
+                'url' => route('risk.controls.show', $c),
+            ])->values()->all(),
+            'kris' => $visibleKris->map(static fn (KeyRiskIndicator $k) => [
+                'id' => $k->id,
+                'kri_code' => $k->kri_code,
+                'name' => $k->name ?? $k->kri_name,
+                'current_value' => $k->current_value,
+                'current_status' => $k->current_status,
+                'measurement_frequency' => $k->measurement_frequency,
+                'owner_name' => $k->owner?->name,
+                'url' => route('risk.kri.show', $k),
+            ])->values()->all(),
+            'rcsaRisks' => $visibleRcsaRisks->map(static fn (RcsaRegisterRisk $r) => [
+                'id' => $r->id,
+                'risk_id' => $r->risk_id,
+                'risk_no' => $r->risk_no,
+                'potential_risk' => $r->potential_risk,
+                'risk_category' => $r->risk_category,
+                'status' => $r->status,
+                'updated_at' => optional($r->updated_at)->toIso8601String(),
+            ])->values()->all(),
+            'rcsaAssessments' => $canViewRcsa
+                ? RcsaAssessment::query()
+                    ->where('organization_id', $orgId)
+                    ->where('business_process_id', $process->id)
+                    ->with(['cycle:id,name,status,due_date', 'assignee:id,name'])
+                    ->withCount('lines')
+                    ->latest('id')
+                    ->limit(20)
+                    ->get()
+                    ->map(static fn (RcsaAssessment $a) => [
+                        'id' => $a->id,
+                        'cycle_name' => $a->getRelationValue('cycle')?->name,
+                        'status' => $a->status,
+                        'completion_pct' => $a->completion_pct,
+                        'lines_count' => $a->lines_count,
+                        'assignee_name' => $a->getRelationValue('assignee')?->name,
+                        'submitted_at' => optional($a->submitted_at)->toDateString(),
+                        'url' => route('rcsa.assessments.show', $a),
+                    ])
+                    ->values()
+                    ->all()
+                : [],
+            'issues' => $visibleIssues->map(static fn (Issue $i) => [
+                'id' => $i->id,
+                'issue_reference' => $i->issue_reference,
+                'title' => $i->title,
+                'priority' => $i->priority,
+                'status' => $i->status,
+                'owner_name' => $i->owner?->name,
+                'due_date' => optional($i->target_resolution_date ?? $i->due_date)->toDateString(),
+                'url' => route('risk.issues.show', $i),
+            ])->values()->all(),
+            'riskEvents' => ($eventsFeed = $this->eventUnification->eventsForProcess($process))['events'],
+            'riskEventsSummary' => $eventsFeed['summary'],
             'linkedCounts' => [
                 'risks' => $riskTotal,
                 'risks_hidden' => max(0, $riskTotal - $visibleRisks->count()),
                 'can_view_risks' => $canViewRisks,
                 'entities' => $entityTotal,
                 'entities_hidden' => max(0, $entityTotal - $visibleEntities->count()),
+                'activities' => $process->activities->count(),
+                'controls' => $controlTotal,
+                'can_view_controls' => $canViewControls,
+                'kris' => $kriTotal,
+                'can_view_kris' => $canViewKris,
+                'rcsa_risks' => $rcsaTotal,
+                'can_view_rcsa' => $canViewRcsa,
+                'issues' => $issueTotal,
+                'can_view_issues' => $canViewIssues,
+                'events' => $eventsFeed['summary']['total'],
             ],
+            'owners' => $owners,
+            'versions' => $process->versions->map(static fn (BusinessProcessVersion $v) => [
+                'id' => $v->id,
+                'version_number' => $v->version_number,
+                'change_summary' => $v->change_summary,
+                'changed_fields' => $v->changed_fields ?? [],
+                'author_name' => $v->author?->name ?? 'System',
+                'effective_from' => optional($v->effective_from)->toIso8601String(),
+                'snapshot' => $v->snapshot ?? [],
+            ])->values()->all(),
             'auditTrail' => $process->auditTrail->map(static fn (RiskAuditTrail $trail) => [
                 'id' => $trail->id,
                 'action_type' => $trail->action_type,
@@ -417,6 +734,8 @@ class ProcessPresenter
             'can' => [
                 'update' => $user->can('update', $process),
                 'createSubProcess' => $process->parent_id === null && $user->can('create', BusinessProcess::class),
+                'startRcsa' => (bool) config('features.rcsa_v2', false)
+                    && ($user->can('rcsa_assessment.complete') || $user->can('rcsa_cycle.open')),
             ],
         ];
     }
@@ -492,6 +811,20 @@ class ProcessPresenter
 
         $subProcessesCount = $process !== null ? $process->subProcesses()->count() : 0;
 
+        $allProcesses = BusinessProcess::query()
+            ->where('organization_id', $orgId)
+            ->where('is_active', true)
+            ->when($process !== null, fn ($q) => $q->where('id', '!=', $process->id))
+            ->orderBy('code')
+            ->get(['id', 'code', 'name'])
+            ->map(static fn (BusinessProcess $p) => [
+                'id' => $p->id,
+                'code' => $p->code,
+                'name' => $p->name,
+            ])
+            ->values()
+            ->all();
+
         return [
             'mode' => $process === null ? 'create' : 'edit',
             'process' => $process === null ? null : [
@@ -504,10 +837,21 @@ class ProcessPresenter
                 'apqc_code' => $process->apqc_code,
                 'name' => $process->name,
                 'description' => $process->description,
+                'objectives' => $process->objectives,
+                'regulatory_relevance' => $process->regulatory_relevance,
                 'owner_id' => $process->owner_id,
+                'risk_owner_id' => $process->risk_owner_id,
                 'criticality' => $process->criticality,
+                'frequency' => $process->frequency,
+                'status' => $process->status ?? ($process->is_active ? 'active' : 'inactive'),
+                'effective_date' => optional($process->effective_date)->toDateString(),
+                'last_review_date' => optional($process->last_review_date)->toDateString(),
+                'next_review_date' => optional($process->next_review_date)->toDateString(),
                 'is_active' => (bool) $process->is_active,
                 'sub_processes_count' => $subProcessesCount,
+                'supporting_business_unit_ids' => $process->supportingBusinessUnits()->pluck('business_units.id')->all(),
+                'upstream_process_ids' => $process->upstreamProcesses()->pluck('business_processes.id')->all(),
+                'downstream_process_ids' => $process->downstreamProcesses()->pluck('business_processes.id')->all(),
             ],
             'context' => [
                 'default_level' => $context['default_level'] ?? ($process?->parent_id !== null ? 'sub_process' : 'process'),
@@ -518,6 +862,7 @@ class ProcessPresenter
                 'processGroups' => $processGroups,
                 'businessUnits' => $businessUnits,
                 'parentProcesses' => $parentProcesses,
+                'allProcesses' => $allProcesses,
                 'owners' => $owners,
                 'criticalities' => [
                     ['value' => 'critical', 'label' => 'Critical'],
@@ -525,6 +870,14 @@ class ProcessPresenter
                     ['value' => 'medium', 'label' => 'Medium'],
                     ['value' => 'low', 'label' => 'Low'],
                 ],
+                'frequencies' => array_map(
+                    static fn (string $f) => ['value' => $f, 'label' => ucwords(str_replace('_', ' ', $f))],
+                    BusinessProcess::FREQUENCIES
+                ),
+                'statuses' => array_map(
+                    static fn (string $s) => ['value' => $s, 'label' => ucwords(str_replace('_', ' ', $s))],
+                    BusinessProcess::STATUSES
+                ),
             ],
         ];
     }

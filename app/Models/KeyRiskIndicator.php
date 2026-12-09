@@ -51,6 +51,12 @@ class KeyRiskIndicator extends Model
      */
     public const DIRECTIONS = ['higher_is_worse', 'lower_is_worse'];
 
+    public const APPROVAL_PENDING = 'pending';
+
+    public const APPROVAL_APPROVED = 'approved';
+
+    public const APPROVAL_REJECTED = 'rejected';
+
     protected $fillable = [
         // Original migration columns
         'organization_id',
@@ -73,6 +79,7 @@ class KeyRiskIndicator extends Model
         'current_status',
         'trend_direction',
         'owner_id',
+        'data_provider_id',
         'is_automated',
         'automation_config',
         'last_measurement_at',
@@ -80,6 +87,11 @@ class KeyRiskIndicator extends Model
         // Alignment migration columns
         'risk_id',
         'is_active',
+        'approval_status',
+        'approved_by',
+        'approved_at',
+        'approval_notes',
+        'lifecycle_status',
         'kri_name',
         'measurement_unit',
         'direction',
@@ -96,6 +108,7 @@ class KeyRiskIndicator extends Model
         'last_measurement_at' => 'datetime',
         'last_measurement_date' => 'date',
         'is_active' => 'boolean',
+        'approved_at' => 'datetime',
     ];
 
     protected static function boot(): void
@@ -135,9 +148,31 @@ class KeyRiskIndicator extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function dataProvider(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'data_provider_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function approver(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
     public function measurements()
     {
         return $this->hasMany(KriMeasurement::class, 'kri_id');
+    }
+
+    public function readingRevisions()
+    {
+        return $this->hasMany(KriReadingRevision::class, 'kri_id');
+    }
+
+    public function thresholdChangeRequests()
+    {
+        return $this->hasMany(KriThresholdChangeRequest::class, 'kri_id');
     }
 
     public function risks()
@@ -145,6 +180,30 @@ class KeyRiskIndicator extends Model
         return $this->belongsToMany(Risk::class, 'risk_kri_mapping', 'kri_id', 'risk_id')
             ->using(RiskKriMapping::class)
             ->withPivot('correlation_type')
+            ->withTimestamps();
+    }
+
+    /**
+     * Canonical M:N KRI <-> Process mappings (kri_process_mappings).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<BusinessProcess, $this>
+     */
+    public function processes(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(BusinessProcess::class, 'kri_process_mappings', 'kri_id', 'business_process_id')
+            ->withPivot('organization_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Canonical M:N KRI <-> Control mappings (kri_control_mappings).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Control, $this>
+     */
+    public function controls(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Control::class, 'kri_control_mappings', 'kri_id', 'control_id')
+            ->withPivot('organization_id')
             ->withTimestamps();
     }
 

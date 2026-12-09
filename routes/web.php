@@ -376,6 +376,8 @@ Route::prefix('admin')->middleware(['auth'])->group(function () {
     // Application activity audit log.
     Route::middleware('permission:admin.activity_log')->group(function () {
         Route::get('activity-log', [ActivityLogController::class, 'index'])->name('admin.activity-log');
+        Route::get('activity-log/export/csv', [\App\Http\Controllers\Risk\AuditExportController::class, 'exportActivityLog'])
+            ->name('admin.activity-log.export.csv');
     });
 
     /* ------------------------------------------------------------------ */
@@ -537,8 +539,14 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
     /* ------------------------------------------------------------------ */
     Route::post('register/{register}/map-control', [RiskRegisterController::class, 'mapControl'])
         ->middleware('permission:risk.edit')->name('risk.register.map-control');
+    Route::post('register/{register}/map-process', [RiskRegisterController::class, 'mapProcess'])
+        ->middleware('permission:risk.edit')->name('risk.register.map-process');
+    Route::delete('register/{register}/unlink-process/{process}', [RiskRegisterController::class, 'unlinkProcess'])
+        ->middleware('permission:risk.edit')->name('risk.register.unlink-process');
     Route::get('register', [RiskRegisterController::class, 'index'])
         ->middleware('permission:risk.view')->name('risk.register.index');
+    Route::get('register/aggregation', [RiskRegisterController::class, 'aggregation'])
+        ->middleware('permission:risk.view')->name('risk.register.aggregation');
     Route::get('register/create', [RiskRegisterController::class, 'create'])
         ->middleware('permission:risk.create')->name('risk.register.create');
     Route::post('register', [RiskRegisterController::class, 'store'])
@@ -559,6 +567,19 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:risk.edit')->name('risk.register.attributes');
     Route::post('register/{register}/library-update', [RiskRegisterController::class, 'reviewLibraryUpdate'])
         ->middleware('permission:risk.edit')->name('risk.register.library-update');
+    // Phase 6 — Governed Mapping & Recommendation Engine + Shared Evidence & Audit Export
+    Route::get('register/{register}/recommendations', [RiskRegisterController::class, 'recommendations'])
+        ->middleware('permission:risk.view')->name('risk.register.recommendations.index');
+    Route::post('register/{register}/recommendations/decide', [RiskRegisterController::class, 'decideRecommendation'])
+        ->middleware('permission:risk.edit')->name('risk.register.recommendations.decide');
+    Route::get('audit-trail/export/csv', [\App\Http\Controllers\Risk\AuditExportController::class, 'exportRiskAuditTrail'])
+        ->middleware('permission:risk.view')->name('risk.audit-trail.export.csv');
+    Route::post('evidence/{type}/{id}', [\App\Http\Controllers\Risk\ErmEvidenceController::class, 'store'])
+        ->middleware('permission:risk.edit')->name('risk.evidence.store');
+    Route::get('evidence/{evidence}/download', [\App\Http\Controllers\Risk\ErmEvidenceController::class, 'download'])
+        ->middleware('permission:risk.view')->name('risk.evidence.download');
+    Route::delete('evidence/{evidence}', [\App\Http\Controllers\Risk\ErmEvidenceController::class, 'destroy'])
+        ->middleware('permission:risk.edit')->name('risk.evidence.destroy');
 
     /* ------------------------------------------------------------------ */
     /*  Risk Library (ADR 0028 Phase 1 — no DELETE route) */
@@ -621,6 +642,21 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:process.update')->name('risk.processes.update');
     Route::post('processes/{process}/toggle-active', [ProcessController::class, 'toggleActive'])
         ->middleware('permission:process.update')->name('risk.processes.toggle-active');
+    Route::post('processes/{process}/activities', [ProcessController::class, 'storeActivity'])
+        ->middleware('permission:process.update')->name('risk.processes.activities.store');
+    Route::match(['put', 'patch'], 'processes/{process}/activities/{activity}', [ProcessController::class, 'updateActivity'])
+        ->middleware('permission:process.update')->name('risk.processes.activities.update');
+    Route::delete('processes/{process}/activities/{activity}', [ProcessController::class, 'destroyActivity'])
+        ->middleware('permission:process.update')->name('risk.processes.activities.destroy');
+    Route::post('processes/{process}/rcsa/start', [ProcessController::class, 'startRcsa'])
+        ->middleware(['feature:rcsa_v2', 'permission:rcsa_assessment.complete|rcsa_cycle.open'])
+        ->name('risk.processes.rcsa.start');
+    Route::get('processes/{process}/recommendations', [ProcessController::class, 'recommendations'])
+        ->middleware('permission:process.view')
+        ->name('risk.processes.recommendations');
+    Route::post('processes/{process}/recommendations/decide', [ProcessController::class, 'decideRecommendation'])
+        ->middleware('permission:process.update')
+        ->name('risk.processes.recommendations.decide');
 
     Route::get('process-groups', [ProcessGroupController::class, 'index'])
         ->middleware('permission:process.view')->name('risk.process-groups.index');
@@ -685,6 +721,10 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:control.edit')->name('risk.controls.link-risk');
     Route::delete('controls/{control}/unlink-risk/{risk}', [ControlController::class, 'unlinkFromRisk'])
         ->middleware('permission:control.edit')->name('risk.controls.unlink-risk');
+    Route::post('controls/{control}/link-process', [ControlController::class, 'linkToProcess'])
+        ->middleware('permission:control.edit')->name('risk.controls.link-process');
+    Route::delete('controls/{control}/unlink-process/{process}', [ControlController::class, 'unlinkFromProcess'])
+        ->middleware('permission:control.edit')->name('risk.controls.unlink-process');
 
     /* ------------------------------------------------------------------ */
     /*  Treatment Plans */
@@ -760,6 +800,12 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:kri.acknowledge_breach')->name('risk.kri.breaches.acknowledge');
     Route::post('kri/breaches/{breach}/resolve', [KriController::class, 'resolveBreach'])
         ->middleware('permission:kri.acknowledge_breach')->name('risk.kri.breaches.resolve');
+    Route::post('kri/breaches/{breach}/disposition', [KriController::class, 'recordBreachDisposition'])
+        ->middleware('permission:kri.acknowledge_breach')->whereNumber('breach')->name('risk.kri.breaches.disposition');
+    Route::post('kri/breaches/{breach}/link-issue', [KriController::class, 'linkBreachIssue'])
+        ->middleware('permission:kri.acknowledge_breach')->whereNumber('breach')->name('risk.kri.breaches.link-issue');
+    Route::post('kri/breaches/{breach}/trigger-reassessment', [KriController::class, 'triggerBreachReassessment'])
+        ->middleware('permission:kri.acknowledge_breach')->whereNumber('breach')->name('risk.kri.breaches.trigger-reassessment');
     // ADR 0026 section 15 - the departmental KRI cycle. EVERY literal `kri/...`
     // route sits before `kri/{kri}`, as dashboard, thresholds and breaches do:
     // `my-return` would otherwise bind as a KRI id.
@@ -803,6 +849,18 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:holiday.manage')->whereNumber('holiday')->name('risk.holidays.destroy');
     Route::post('kri/{kri}/measurement', [KriController::class, 'recordMeasurement'])
         ->middleware('permission:kri.record_measurement')->name('risk.kri.record-measurement');
+    Route::post('kri/{kri}/readings/{reading}/correct', [KriController::class, 'correctReading'])
+        ->middleware('permission:kri.record_measurement')->whereNumber(['kri', 'reading'])->name('risk.kri.readings.correct');
+    Route::post('kri/{kri}/threshold-changes', [KriController::class, 'requestThresholdChange'])
+        ->middleware('permission:kri.edit')->whereNumber('kri')->name('risk.kri.threshold-changes.store');
+    Route::post('kri/{kri}/threshold-changes/{changeRequest}/decide', [KriController::class, 'decideThresholdChange'])
+        ->middleware('permission:kri.edit')->whereNumber(['kri', 'changeRequest'])->name('risk.kri.threshold-changes.decide');
+    Route::put('kri/{kri}/mappings', [KriController::class, 'syncMappings'])
+        ->middleware('permission:kri.edit')->whereNumber('kri')->name('risk.kri.mappings.sync');
+    Route::post('kri/{kri}/approval', [KriController::class, 'decideApproval'])
+        ->middleware('permission:kri.edit')->whereNumber('kri')->name('risk.kri.approval.decide');
+    Route::post('kri/{kri}/revisions/{revision}/validate', [KriController::class, 'validateReading'])
+        ->whereNumber(['kri', 'revision'])->name('risk.kri.revisions.validate');
     Route::get('kri', [KriController::class, 'index'])
         ->middleware('permission:kri.view')->name('risk.kri.index');
     Route::get('kri/create', [KriController::class, 'create'])
@@ -886,6 +944,14 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:loss_event.edit')->name('risk.loss-events.update-status');
     Route::post('loss-events/{lossEvent}/approval', [LossEventController::class, 'submitApproval'])
         ->middleware('permission:loss_event.approve')->name('risk.loss-events.submit-approval');
+    Route::post('loss-events/{lossEvent}/issues', [LossEventController::class, 'createIssue'])
+        ->middleware('permission:issue.create')->name('risk.loss-events.issues.store');
+    Route::put('loss-events/{lossEvent}/mappings', [LossEventController::class, 'syncMappings'])
+        ->middleware('permission:loss_event.edit')->name('risk.loss-events.mappings.sync');
+    Route::post('loss-events/{lossEvent}/link-issue', [LossEventController::class, 'linkIssue'])
+        ->middleware('permission:loss_event.edit')->name('risk.loss-events.link-issue');
+    Route::post('loss-events/{lossEvent}/trigger-reassessment', [LossEventController::class, 'triggerReassessment'])
+        ->middleware('permission:loss_event.edit')->name('risk.loss-events.trigger-reassessment');
 
     Route::get('loss-events', [LossEventController::class, 'index'])
         ->middleware('permission:loss_event.view')->name('risk.loss-events.index');
@@ -915,8 +981,16 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:issue.edit')->name('risk.issues.update-status');
     Route::post('issues/{issue}/remediation-actions', [IssueController::class, 'addRemediationAction'])
         ->middleware('permission:issue.edit')->name('risk.issues.add-action');
+    Route::post('issues/{issue}/remediation-actions/{action}/approve', [IssueController::class, 'approveAction'])
+        ->middleware('permission:issue.close')->name('risk.issues.approve-action');
+    Route::post('issues/{issue}/remediation-actions/{action}/tasks', [IssueController::class, 'addActionTask'])
+        ->middleware('permission:issue.edit')->name('risk.issues.action-tasks.store');
+    Route::patch('issues/{issue}/remediation-actions/{action}/tasks/{task}/complete', [IssueController::class, 'completeActionTask'])
+        ->middleware('permission:issue.edit')->name('risk.issues.action-tasks.complete');
     Route::patch('issues/{issue}/remediation-actions/{action}/complete', [IssueController::class, 'completeAction'])
         ->middleware('permission:issue.edit')->name('risk.issues.complete-action');
+    Route::post('issues/{issue}/remediation-actions/{action}/verify', [IssueController::class, 'verifyAction'])
+        ->middleware('permission:issue.close')->name('risk.issues.verify-action');
     Route::post('issues/{issue}/progress-updates', [IssueController::class, 'addProgressUpdate'])
         ->middleware('permission:issue.edit')->name('risk.issues.add-update');
     Route::post('issues/{issue}/request-closure', [IssueController::class, 'requestClosure'])
@@ -925,6 +999,10 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         ->middleware('permission:issue.close')->name('risk.issues.approve-closure');
     Route::post('issues/{issue}/reject-closure', [IssueController::class, 'rejectClosure'])
         ->middleware('permission:issue.close')->name('risk.issues.reject-closure');
+    Route::post('issues/{issue}/reopen', [IssueController::class, 'reopen'])
+        ->name('risk.issues.reopen');
+    Route::post('issues/{issue}/escalate', [IssueController::class, 'escalate'])
+        ->middleware('permission:issue.escalate')->name('risk.issues.escalate');
     Route::get('issues/{issue}/attachments/{attachment}/download', [IssueController::class, 'downloadAttachment'])
         ->middleware('permission:issue.view')->name('risk.issues.download-attachment');
     Route::post('issues/{issue}/attachments', [IssueController::class, 'uploadAttachment'])
@@ -977,6 +1055,10 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
 
     Route::post('incidents/{incident}/controls', [IncidentController::class, 'linkControls'])
         ->middleware('permission:incident.edit')->name('risk.incidents.controls.link');
+    Route::post('incidents/{incident}/promote-loss-event', [IncidentController::class, 'promoteToLossEvent'])
+        ->middleware('permission:loss_event.create')->name('risk.incidents.promote-loss-event');
+    Route::post('incidents/{incident}/issues', [IncidentController::class, 'createIssue'])
+        ->middleware('permission:issue.create')->name('risk.incidents.issues.store');
 
     Route::post('incidents/{incident}/notifications/refresh', [IncidentController::class, 'refreshNotifications'])
         ->middleware('permission:incident.notify')->name('risk.incidents.notifications.refresh');
@@ -1094,6 +1176,10 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         // Inline process creation from the Add Risk panel (§6.2).
         Route::post('processes', [RcsaUniverseController::class, 'storeProcess'])
             ->middleware('permission:rcsa_universe.create')->name('processes.store');
+
+        // Phase 2: live duplicate check against Risk Library & Central Risk Register.
+        Route::get('check-duplicates', [RcsaUniverseController::class, 'checkDuplicates'])
+            ->middleware('permission:rcsa_universe.view')->name('check-duplicates');
     });
 
     /* ------------------------------------------------------------------ */
@@ -1182,6 +1268,9 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         // Per-cell autosave. PATCH, and it answers JSON rather than an Inertia
         // redirect: the grid updates one row in place and a full page response
         // would throw away the user's cursor position on every keystroke.
+        Route::post('{assessment}/lines', [RcsaAssessmentController::class, 'storeLine'])
+            ->middleware('permission:rcsa_assessment.complete')->name('lines.store');
+
         Route::patch('{assessment}/lines/{line}', [RcsaAssessmentController::class, 'updateLine'])
             ->middleware('permission:rcsa_assessment.complete')->name('lines.update');
 
@@ -1230,6 +1319,17 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
         // assessment rather than of reviewing it.
         Route::post('{assessment}/lines/{line}/respond', [RcsaAssessmentController::class, 'respond'])
             ->middleware('permission:rcsa_assessment.complete')->name('lines.respond');
+
+        // Phase 2: promote an unlinked RCSA assessment line to the Central Risk Register.
+        Route::post('{assessment}/lines/{line}/promote-to-register', [RcsaAssessmentController::class, 'promoteLineToRegister'])
+            ->middleware('permission:rcsa_assessment.complete')->name('lines.promote');
+
+        // Phase 3: create or link a Central Issue directly from an RCSA assessment line.
+        Route::post('{assessment}/lines/{line}/issues', [RcsaAssessmentController::class, 'createIssueFromLine'])
+            ->middleware('permission:issue.create')->name('lines.issues.store');
+
+        Route::post('{assessment}/lines/{line}/issues/link', [RcsaAssessmentController::class, 'linkIssueToLine'])
+            ->middleware('permission:issue.edit')->name('lines.issues.link');
     });
 
     /* ------------------------------------------------------------------ */
@@ -1407,6 +1507,13 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
 
         Route::post('{plan}/verify', [RcsaActionPlanController::class, 'verify'])
             ->middleware('permission:rcsa_actionplan.verify')->name('verify');
+
+        // Phase 3: evidence file upload & download on RCSA action plans.
+        Route::post('{plan}/evidence', [RcsaActionPlanController::class, 'uploadEvidence'])
+            ->middleware('permission:rcsa_actionplan.update')->name('evidence.store');
+
+        Route::get('{plan}/evidence/{evidenceId}/download', [RcsaActionPlanController::class, 'downloadEvidence'])
+            ->middleware('permission:rcsa_actionplan.view')->name('evidence.download');
     });
 
     /* ------------------------------------------------------------------ */
@@ -1750,6 +1857,8 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
             ->middleware('permission:tprm.edit')->name('third-parties.update');
         Route::post('third-parties/{third_party}/status', [TprmThirdPartyController::class, 'changeStatus'])
             ->middleware('permission:tprm.edit')->name('third-parties.status');
+        Route::post('third-parties/{third_party}/portal-invitations', [TprmThirdPartyController::class, 'invitePortalUser'])
+            ->middleware('permission:tprm.edit')->name('third-parties.portal-invitations.store');
 
         /* --- Engagement register and workspace ------------------------ */
         Route::get('engagements', [TprmEngagementController::class, 'index'])
@@ -3103,6 +3212,119 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
      * (§A1.11), not for binding. Binding a child on a different key than the one declared
      * is a recurring defect family here (backend rule 6).
      */
+    /*
+     * Product & Project Risk Assessment (PRA — ADR 0031, Phase 1 Intake).
+     */
+    Route::middleware('feature:pra')->prefix('pra')->name('pra.')->group(function () {
+        Route::prefix('requests')->name('requests.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Pra\PraRequestController::class, 'index'])
+                ->middleware('permission:pra.request.view')->name('index');
+            Route::get('create', [\App\Http\Controllers\Pra\PraRequestController::class, 'create'])
+                ->middleware('permission:pra.request.create')->name('create');
+            Route::post('/', [\App\Http\Controllers\Pra\PraRequestController::class, 'store'])
+                ->middleware('permission:pra.request.create')->name('store');
+            Route::get('{praRequest}', [\App\Http\Controllers\Pra\PraRequestController::class, 'show'])
+                ->middleware('permission:pra.request.view')->name('show');
+            Route::get('{praRequest}/edit', [\App\Http\Controllers\Pra\PraRequestController::class, 'edit'])
+                ->middleware('permission:pra.request.update')->name('edit');
+            Route::put('{praRequest}', [\App\Http\Controllers\Pra\PraRequestController::class, 'update'])
+                ->middleware('permission:pra.request.update')->name('update');
+            Route::post('{praRequest}/withdraw', [\App\Http\Controllers\Pra\PraRequestController::class, 'withdraw'])
+                ->middleware('permission:pra.request.withdraw')->name('withdraw');
+            Route::get('{praRequest}/documents/{document}', [\App\Http\Controllers\Pra\PraRequestController::class, 'downloadDocument'])
+                ->middleware('permission:pra.request.view')->name('documents.download');
+            Route::post('{praRequest}/clarification-reply', [\App\Http\Controllers\Pra\PraReviewController::class, 'replyClarification'])
+                ->middleware('permission:pra.request.view')->name('clarification.reply');
+            Route::get('{praRequest}/report/{format}', [\App\Http\Controllers\Pra\PraRequestController::class, 'downloadReport'])
+                ->whereIn('format', ['pdf', 'docx'])
+                ->middleware('permission:pra.request.view')->name('report.download');
+            Route::post('{praRequest}/comments', [\App\Http\Controllers\Pra\PraRequestController::class, 'postPublishComment'])
+                ->middleware('permission:pra.request.view')->name('comments.store');
+            Route::post('{praRequest}/resubmit', [\App\Http\Controllers\Pra\PraRequestController::class, 'resubmit'])
+                ->middleware('permission:pra.request.create')->name('resubmit');
+        });
+
+        Route::get('queue', [\App\Http\Controllers\Pra\PraQueueController::class, 'index'])
+            ->middleware('permission:pra.queue.view')->name('queue.index');
+        Route::post('queue/{praRequest}/claim', [\App\Http\Controllers\Pra\PraQueueController::class, 'claim'])
+            ->middleware('permission:pra.review.manage')->name('queue.claim');
+
+        Route::get('workload', [\App\Http\Controllers\Pra\PraWorkloadController::class, 'index'])
+            ->middleware('permission:pra.workload.view')->name('workload.index');
+
+        Route::prefix('analytics')->name('analytics.')->middleware('permission:pra.analytics.view')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Pra\PraAnalyticsController::class, 'index'])->name('index');
+            Route::get('board-pack', [\App\Http\Controllers\Pra\PraAnalyticsController::class, 'exportBoardPack'])->name('board-pack');
+            Route::get('{praRequest}/audit-export', [\App\Http\Controllers\Pra\PraAnalyticsController::class, 'auditExport'])->name('audit-export');
+        });
+
+        Route::post('review/{praRequest}/link-register', [\App\Http\Controllers\Pra\PraAnalyticsController::class, 'linkRegister'])
+            ->middleware('permission:pra.register.link')->name('review.link-register');
+
+        Route::prefix('post-launch-review/{praRequest}')->name('post-launch-review.')->middleware('permission:pra.review.manage')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Pra\PraPostLaunchReviewController::class, 'show'])->name('show');
+            Route::post('/', [\App\Http\Controllers\Pra\PraPostLaunchReviewController::class, 'store'])->name('store');
+        });
+
+        Route::prefix('review/{praRequest}')->name('review.')->middleware('permission:pra.review.manage')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Pra\PraReviewController::class, 'show'])->name('show');
+            Route::post('assign', [\App\Http\Controllers\Pra\PraReviewController::class, 'assignAnalyst'])->name('assign');
+            Route::post('considerations', [\App\Http\Controllers\Pra\PraReviewController::class, 'storeConsideration'])->name('considerations.store');
+            Route::post('documents', [\App\Http\Controllers\Pra\PraReviewController::class, 'storeDocument'])->name('documents.store');
+            Route::post('clarification', [\App\Http\Controllers\Pra\PraReviewController::class, 'requestClarification'])->name('clarification.request');
+            Route::post('categorisation', [\App\Http\Controllers\Pra\PraReviewController::class, 'updateCategorisation'])->name('categorisation.update');
+            Route::post('library-links', [\App\Http\Controllers\Pra\PraReviewController::class, 'linkLibrary'])->name('library.link');
+            Route::post('ai/generate', [\App\Http\Controllers\Pra\PraAiController::class, 'generate'])
+                ->middleware('permission:pra.ai.generate')->name('ai.generate');
+            Route::post('assessments/{assessment}/edit', [\App\Http\Controllers\Pra\PraAiController::class, 'edit'])
+                ->middleware('permission:pra.assessment.edit')->name('assessments.edit');
+            Route::post('assessments/{assessment}/finalise', [\App\Http\Controllers\Pra\PraAiController::class, 'finalise'])
+                ->middleware('permission:pra.assessment.finalise')->name('assessments.finalise');
+            Route::post('assessments/{assessment}/feedback', [\App\Http\Controllers\Pra\PraAiController::class, 'feedback'])
+                ->name('assessments.feedback');
+        });
+
+        Route::prefix('approval/{praRequest}')->name('approval.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\Pra\PraApprovalController::class, 'show'])
+                ->middleware('permission:pra.approval.act')->name('show');
+            Route::post('submit', [\App\Http\Controllers\Pra\PraApprovalController::class, 'submit'])
+                ->middleware('permission:pra.assessment.finalise')->name('submit');
+            Route::post('decide', [\App\Http\Controllers\Pra\PraApprovalController::class, 'decide'])
+                ->middleware('permission:pra.approval.act')->name('decide');
+            Route::post('publish', [\App\Http\Controllers\Pra\PraAiController::class, 'publish'])
+                ->middleware('permission:pra.approval.act')->name('publish');
+            Route::patch('conditions/{praCondition}', [\App\Http\Controllers\Pra\PraApprovalController::class, 'closeCondition'])
+                ->middleware('permission:pra.condition.manage')->name('conditions.close');
+        });
+
+        Route::prefix('admin')->name('admin.')->middleware('permission:pra.admin')->group(function () {
+            Route::get('intake-fields', [\App\Http\Controllers\Pra\PraIntakeFieldController::class, 'index'])
+                ->name('intake-fields.index');
+            Route::post('intake-fields', [\App\Http\Controllers\Pra\PraIntakeFieldController::class, 'store'])
+                ->name('intake-fields.store');
+            Route::put('intake-fields/{attribute}', [\App\Http\Controllers\Pra\PraIntakeFieldController::class, 'update'])
+                ->name('intake-fields.update');
+            Route::delete('intake-fields/{attribute}', [\App\Http\Controllers\Pra\PraIntakeFieldController::class, 'destroy'])
+                ->name('intake-fields.destroy');
+
+            Route::get('routing-rules', [\App\Http\Controllers\Pra\PraRoutingRuleController::class, 'index'])
+                ->name('routing-rules.index');
+            Route::post('routing-rules', [\App\Http\Controllers\Pra\PraRoutingRuleController::class, 'store'])
+                ->name('routing-rules.store');
+            Route::put('routing-rules/{rule}', [\App\Http\Controllers\Pra\PraRoutingRuleController::class, 'update'])
+                ->name('routing-rules.update');
+            Route::delete('routing-rules/{rule}', [\App\Http\Controllers\Pra\PraRoutingRuleController::class, 'destroy'])
+                ->name('routing-rules.destroy');
+
+            Route::get('report-templates', [\App\Http\Controllers\Pra\PraReportTemplateController::class, 'index'])
+                ->name('report-templates.index');
+            Route::post('report-templates', [\App\Http\Controllers\Pra\PraReportTemplateController::class, 'store'])
+                ->name('report-templates.store');
+            Route::delete('report-templates/{template}', [\App\Http\Controllers\Pra\PraReportTemplateController::class, 'destroy'])
+                ->name('report-templates.destroy');
+        });
+    });
+
     Route::middleware('feature:scenario_modelling')->prefix('scenarios')->name('scenario.')->group(function () {
         Route::get('/', [SmScenarioController::class, 'index'])
             ->middleware('permission:scenario.view')->name('index');

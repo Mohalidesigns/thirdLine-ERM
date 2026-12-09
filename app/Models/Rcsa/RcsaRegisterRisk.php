@@ -4,6 +4,7 @@ namespace App\Models\Rcsa;
 
 use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use App\Models\Risk;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -48,6 +49,7 @@ class RcsaRegisterRisk extends Model
 
     protected $fillable = [
         'organization_id',
+        'risk_id',
         'business_unit_id',
         'process_id',
         'sub_process_id',
@@ -130,6 +132,12 @@ class RcsaRegisterRisk extends Model
     /* ------------------------------------------------------------------ */
     /*  Relationships */
     /* ------------------------------------------------------------------ */
+
+    /** @return BelongsTo<Risk, $this> */
+    public function centralRisk(): BelongsTo
+    {
+        return $this->belongsTo(Risk::class, 'risk_id');
+    }
 
     /** @return BelongsTo<BusinessUnit, $this> */
     public function businessUnit(): BelongsTo

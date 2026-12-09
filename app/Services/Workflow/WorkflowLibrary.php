@@ -3,7 +3,7 @@
 namespace App\Services\Workflow;
 
 /**
- * WP-06 TASK 4 — the ten processes the platform ships with.
+ * WP-06 TASK 4 — the processes the platform ships with.
  *
  * These reproduce, as graphs, exactly the approval behaviour the modules had as
  * hardcoded controller branches, so an organization upgrading sees the same
@@ -39,6 +39,7 @@ class WorkflowLibrary
             self::thresholdRebaselining(),
             self::policyApproval(),
             self::icaapSignOff(),
+            self::praAssessmentApproval(),
         ];
     }
 
@@ -455,6 +456,72 @@ class WorkflowLibrary
                     ['from' => 'severity_check', 'to' => 'approved', 'label' => 'Medium or below'],
                     ['from' => 'cro_approval', 'to' => 'rejected', 'when' => "outcome == 'reject'"],
                     ['from' => 'cro_approval', 'to' => 'approved'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * The PRA approval matrix (ADR 0032 D1): the risk manager decides every
+     * request, the Head of ERM also decides High and Critical, and the CRO also
+     * decides Critical. Who holds each level is configured here, in the designer,
+     * and never in code. `PraApprovalDefinitionGuard` refuses at submission a
+     * published edit PRA cannot use (no reject edge, a role without
+     * pra.approval.act).
+     */
+    private static function praAssessmentApproval(): array
+    {
+        $level = static fn (string $code, string $name, string $role, int $x, int $y): array => [
+            'code' => $code,
+            'type' => 'approval',
+            'name' => $name,
+            'assignee_rule' => 'role',
+            'assignee_config' => ['roles' => [$role]],
+            'required_permission' => 'pra.approval.act',
+            'sla_hours' => 72,
+            'allow_return' => true,
+            'instructions' => 'Review the finalised PRA report. Tick the attestation to approve; a rejection needs a reason code and a reason.',
+            'x' => $x, 'y' => $y,
+        ];
+
+        return [
+            'code' => 'pra_assessment_approval',
+            'name' => 'PRA risk-rating approval',
+            'description' => 'A finalised Product & Project Risk Assessment is approved by the risk manager. High and '
+                .'Critical ratings also need the Head of ERM; Critical also needs the CRO.',
+            'entity_type' => 'pra_request',
+            'trigger' => 'manual',
+            'definition' => [
+                'nodes' => [
+                    self::start('start', 'Submitted for approval'),
+                    $level('risk_manager_approval', 'Risk manager approval', 'risk-manager', 220, 40),
+                    ['code' => 'rating_gateway_l2', 'type' => 'exclusive_gateway', 'name' => 'High or Critical?', 'x' => 420, 'y' => 40],
+                    $level('head_of_erm_approval', 'Head of ERM approval', 'head-of-erm', 620, 0),
+                    ['code' => 'rating_gateway_l3', 'type' => 'exclusive_gateway', 'name' => 'Critical?', 'x' => 820, 'y' => 0],
+                    $level('cro_approval', 'CRO approval', 'chief-risk-officer', 1020, -40),
+                    self::end('end_approved', 'Approved', 'approved', 1220, 40),
+                    self::end('end_rejected', 'Returned for rework', 'rejected', 620, 180),
+                ],
+                'edges' => [
+                    ['from' => 'start', 'to' => 'risk_manager_approval'],
+                    ['from' => 'risk_manager_approval', 'to' => 'end_rejected', 'when' => "outcome == 'reject'", 'label' => 'Rejected'],
+                    ['from' => 'risk_manager_approval', 'to' => 'rating_gateway_l2', 'label' => 'Approved'],
+                    [
+                        'from' => 'rating_gateway_l2', 'to' => 'head_of_erm_approval',
+                        'when' => "in_list(get(subject, 'overall_rating'), ['High', 'Critical'])",
+                        'label' => 'High or Critical',
+                    ],
+                    ['from' => 'rating_gateway_l2', 'to' => 'end_approved', 'label' => 'Low or Medium'],
+                    ['from' => 'head_of_erm_approval', 'to' => 'end_rejected', 'when' => "outcome == 'reject'", 'label' => 'Rejected'],
+                    ['from' => 'head_of_erm_approval', 'to' => 'rating_gateway_l3', 'label' => 'Approved'],
+                    [
+                        'from' => 'rating_gateway_l3', 'to' => 'cro_approval',
+                        'when' => "get(subject, 'overall_rating') == 'Critical'",
+                        'label' => 'Critical',
+                    ],
+                    ['from' => 'rating_gateway_l3', 'to' => 'end_approved', 'label' => 'High'],
+                    ['from' => 'cro_approval', 'to' => 'end_rejected', 'when' => "outcome == 'reject'", 'label' => 'Rejected'],
+                    ['from' => 'cro_approval', 'to' => 'end_approved', 'label' => 'Approved'],
                 ],
             ],
         ];

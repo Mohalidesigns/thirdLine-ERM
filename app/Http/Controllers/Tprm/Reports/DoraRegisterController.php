@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
+use App\Support\Tprm\ReportFormats;
 use ThirdLine\Reporting\DocumentRenderer;
 
 /**
@@ -63,7 +64,7 @@ class DoraRegisterController extends Controller
     {
         Gate::authorize('tprm.report.export');
 
-        $format = $renderer->normalise((string) $request->query('format', 'xlsx'));
+        $format = ReportFormats::resolve($renderer, (string) $request->query('format', 'xlsx'));
         $tables = $this->builder->tables();
         $provenance = $this->provenance($request, $tables);
 

@@ -169,6 +169,10 @@ class AppServiceProvider extends ServiceProvider
         // See App\Support\Rcsa\RcsaProgramme.
         Gate::policy(\App\Support\Rcsa\RcsaProgramme::class, \App\Policies\RcsaPolicy::class);
 
+        // PRA has no provider of its own (like BCMS). Its one model-bound policy is
+        // stated explicitly rather than left to name-guessing, which fails silently.
+        Gate::policy(\App\Models\Pra\PraRequest::class, \App\Policies\PraRequestPolicy::class);
+
         // Phase 11a. BCMS has no service provider of its own (ADR 0007
         // deviation 2) — its routes are in routes/web.php, its morph map is
         // above, and its AI policy registration is here for the same reason:
@@ -176,6 +180,7 @@ class AppServiceProvider extends ServiceProvider
         // platform gateway how to read its own settings through this
         // registry rather than the gateway reading bcms_settings directly.
         \App\Services\Llm\ModuleAiPolicyRegistry::register('bcms', \App\Services\Bcms\Ai\BcmsAiPolicy::class);
+        \App\Services\Llm\ModuleAiPolicyRegistry::register('pra', \App\Services\Pra\Ai\PraAiPolicy::class);
 
         // Migration Phase 2: the data grid endpoints are guarded per grid.
         // `can:view-grid,grid` on the route hands the {grid} name here, and

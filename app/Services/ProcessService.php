@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\BusinessProcess;
 use App\Models\Entity;
+use App\Models\ProcessActivity;
 use App\Models\User;
+use App\Services\Processes\ProcessVersionService;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use ThirdLine\Platform\Tenancy\TenantContext;
@@ -20,6 +22,34 @@ use ThirdLine\Platform\Tenancy\TenantContext;
  */
 class ProcessService
 {
+    public function __construct(
+        private readonly ?ProcessVersionService $versions = null,
+    ) {}
+
+    private function versionService(): ProcessVersionService
+    {
+        return $this->versions ?? app(ProcessVersionService::class);
+    }
+
+    /**
+     * Normalize a list of systems or third-party names from array or comma-separated string.
+     *
+     * @return list<string>|null
+     */
+    private function normalizeStringList(mixed $value): ?array
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $items = is_array($value) ? $value : explode(',', (string) $value);
+        $clean = array_values(array_unique(array_filter(
+            array_map(static fn ($v) => trim((string) $v), $items),
+            static fn (string $v) => $v !== ''
+        )));
+
+        return $clean !== [] ? $clean : null;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -52,6 +82,13 @@ class ProcessService
                 ? trim((string) $data['code'])
                 : $this->generateNextCode($orgId, $parentId !== null ? 'SUB' : 'PRC');
 
+            $status = isset($data['status']) && $data['status'] !== ''
+                ? (string) $data['status']
+                : (array_key_exists('is_active', $data) && ! (bool) $data['is_active'] ? 'inactive' : 'active');
+            $isActive = array_key_exists('status', $data) && $data['status'] !== ''
+                ? $status !== 'inactive'
+                : (array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true);
+
             $process = BusinessProcess::create([
                 'organization_id' => $orgId,
                 'business_unit_id' => $businessUnitId,
@@ -65,14 +102,35 @@ class ProcessService
                 'description' => isset($data['description']) && trim((string) $data['description']) !== ''
                     ? trim((string) $data['description'])
                     : null,
+                'objectives' => isset($data['objectives']) && trim((string) $data['objectives']) !== ''
+                    ? trim((string) $data['objectives'])
+                    : null,
+                'regulatory_relevance' => isset($data['regulatory_relevance']) && trim((string) $data['regulatory_relevance']) !== ''
+                    ? trim((string) $data['regulatory_relevance'])
+                    : null,
+                'key_systems' => $this->normalizeStringList($data['key_systems'] ?? null),
+                'third_party_dependencies' => $this->normalizeStringList($data['third_party_dependencies'] ?? null),
                 'owner_id' => isset($data['owner_id']) && $data['owner_id'] !== ''
                     ? (int) $data['owner_id']
+                    : null,
+                'risk_owner_id' => isset($data['risk_owner_id']) && $data['risk_owner_id'] !== ''
+                    ? (int) $data['risk_owner_id']
                     : null,
                 'criticality' => isset($data['criticality']) && $data['criticality'] !== ''
                     ? (string) $data['criticality']
                     : null,
-                'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
+                'frequency' => isset($data['frequency']) && $data['frequency'] !== ''
+                    ? (string) $data['frequency']
+                    : null,
+                'is_active' => $isActive,
+                'status' => $status,
+                'effective_date' => ! empty($data['effective_date']) ? $data['effective_date'] : null,
+                'last_review_date' => ! empty($data['last_review_date']) ? $data['last_review_date'] : null,
+                'next_review_date' => ! empty($data['next_review_date']) ? $data['next_review_date'] : null,
             ]);
+
+            $this->syncSupportingUnitsAndDependencies($process, $data);
+            $this->versionService()->recordInitialVersion($process, $actor);
 
             AuditTrailService::record(
                 $process,
@@ -114,8 +172,9 @@ class ProcessService
      */
     public function update(BusinessProcess $process, array $data, User $actor): BusinessProcess
     {
-        return DB::transaction(function () use ($process, $data): BusinessProcess {
+        return DB::transaction(function () use ($process, $data, $actor): BusinessProcess {
             $orgId = (int) $process->organization_id;
+            $beforeSnapshot = $this->versionService()->snapshotPayload($process);
 
             $level = (string) ($data['level'] ?? (
                 array_key_exists('parent_id', $data)
@@ -156,6 +215,19 @@ class ProcessService
                 'is_active' => $process->is_active,
             ];
 
+            if (array_key_exists('status', $data) && $data['status'] !== null && $data['status'] !== '') {
+                $targetStatus = (string) $data['status'];
+                $targetIsActive = $targetStatus !== 'inactive';
+            } elseif (array_key_exists('is_active', $data)) {
+                $targetIsActive = (bool) $data['is_active'];
+                $targetStatus = $targetIsActive
+                    ? ($process->status === 'inactive' ? 'active' : ($process->status ?? 'active'))
+                    : 'inactive';
+            } else {
+                $targetIsActive = (bool) $process->is_active;
+                $targetStatus = $process->status ?? ($targetIsActive ? 'active' : 'inactive');
+            }
+
             $payload = [
                 'parent_id' => $targetParentId,
                 'name' => trim((string) $data['name']),
@@ -171,15 +243,41 @@ class ProcessService
                 'description' => array_key_exists('description', $data)
                     ? (trim((string) ($data['description'] ?? '')) !== '' ? trim((string) $data['description']) : null)
                     : $process->description,
+                'objectives' => array_key_exists('objectives', $data)
+                    ? (trim((string) ($data['objectives'] ?? '')) !== '' ? trim((string) $data['objectives']) : null)
+                    : $process->objectives,
+                'regulatory_relevance' => array_key_exists('regulatory_relevance', $data)
+                    ? (trim((string) ($data['regulatory_relevance'] ?? '')) !== '' ? trim((string) $data['regulatory_relevance']) : null)
+                    : $process->regulatory_relevance,
+                'key_systems' => array_key_exists('key_systems', $data)
+                    ? $this->normalizeStringList($data['key_systems'])
+                    : $process->key_systems,
+                'third_party_dependencies' => array_key_exists('third_party_dependencies', $data)
+                    ? $this->normalizeStringList($data['third_party_dependencies'])
+                    : $process->third_party_dependencies,
                 'owner_id' => array_key_exists('owner_id', $data)
                     ? ($data['owner_id'] !== null && $data['owner_id'] !== '' ? (int) $data['owner_id'] : null)
                     : $process->owner_id,
+                'risk_owner_id' => array_key_exists('risk_owner_id', $data)
+                    ? ($data['risk_owner_id'] !== null && $data['risk_owner_id'] !== '' ? (int) $data['risk_owner_id'] : null)
+                    : $process->risk_owner_id,
                 'criticality' => array_key_exists('criticality', $data)
                     ? ($data['criticality'] !== null && $data['criticality'] !== '' ? (string) $data['criticality'] : null)
                     : $process->criticality,
-                'is_active' => array_key_exists('is_active', $data)
-                    ? (bool) $data['is_active']
-                    : $process->is_active,
+                'frequency' => array_key_exists('frequency', $data)
+                    ? ($data['frequency'] !== null && $data['frequency'] !== '' ? (string) $data['frequency'] : null)
+                    : $process->frequency,
+                'is_active' => $targetIsActive,
+                'status' => $targetStatus,
+                'effective_date' => array_key_exists('effective_date', $data)
+                    ? (! empty($data['effective_date']) ? $data['effective_date'] : null)
+                    : $process->effective_date,
+                'last_review_date' => array_key_exists('last_review_date', $data)
+                    ? (! empty($data['last_review_date']) ? $data['last_review_date'] : null)
+                    : $process->last_review_date,
+                'next_review_date' => array_key_exists('next_review_date', $data)
+                    ? (! empty($data['next_review_date']) ? $data['next_review_date'] : null)
+                    : $process->next_review_date,
             ];
 
             if (! empty($data['code'])) {
@@ -187,6 +285,13 @@ class ProcessService
             }
 
             $process->update($payload);
+            $this->syncSupportingUnitsAndDependencies($process, $data);
+            $this->versionService()->recordRevisionIfChanged(
+                $process,
+                $beforeSnapshot,
+                $actor,
+                isset($data['version_change_summary']) ? (string) $data['version_change_summary'] : null
+            );
 
             $after = [
                 'code' => $process->code,
@@ -215,7 +320,7 @@ class ProcessService
     public function deactivate(BusinessProcess $process, User $actor): BusinessProcess
     {
         return DB::transaction(function () use ($process): BusinessProcess {
-            $process->update(['is_active' => false]);
+            $process->update(['is_active' => false, 'status' => 'inactive']);
 
             AuditTrailService::record(
                 $process,
@@ -233,7 +338,7 @@ class ProcessService
     public function reactivate(BusinessProcess $process, User $actor): BusinessProcess
     {
         return DB::transaction(function () use ($process): BusinessProcess {
-            $process->update(['is_active' => true]);
+            $process->update(['is_active' => true, 'status' => 'active']);
 
             AuditTrailService::record(
                 $process,
@@ -376,5 +481,156 @@ class ProcessService
         }
 
         return $parent;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function createActivity(BusinessProcess $process, array $data, User $actor): ProcessActivity
+    {
+        return DB::transaction(function () use ($process, $data): ProcessActivity {
+            $orgId = (int) $process->organization_id;
+            $nextSeq = (int) ProcessActivity::query()
+                ->where('organization_id', $orgId)
+                ->where('business_process_id', $process->id)
+                ->max('sequence') + 1;
+
+            $code = ! empty($data['code'])
+                ? trim((string) $data['code'])
+                : sprintf('ACT-%02d', $nextSeq);
+
+            $activity = ProcessActivity::create([
+                'organization_id' => $orgId,
+                'business_process_id' => $process->id,
+                'code' => $code,
+                'name' => trim((string) $data['name']),
+                'description' => isset($data['description']) && trim((string) $data['description']) !== '' ? trim((string) $data['description']) : null,
+                'owner_id' => ! empty($data['owner_id']) ? (int) $data['owner_id'] : null,
+                'sequence' => isset($data['sequence']) ? max(1, (int) $data['sequence']) : $nextSeq,
+                'inputs' => isset($data['inputs']) && trim((string) $data['inputs']) !== '' ? trim((string) $data['inputs']) : null,
+                'outputs' => isset($data['outputs']) && trim((string) $data['outputs']) !== '' ? trim((string) $data['outputs']) : null,
+                'systems_used' => isset($data['systems_used']) && trim((string) $data['systems_used']) !== '' ? trim((string) $data['systems_used']) : null,
+                'status' => ! empty($data['status']) ? (string) $data['status'] : 'active',
+            ]);
+
+            AuditTrailService::record(
+                $process,
+                'process_activity_created',
+                'activities',
+                null,
+                ['activity_id' => $activity->id, 'code' => $activity->code, 'name' => $activity->name],
+                "Added activity {$activity->code} — {$activity->name} to process {$process->code}."
+            );
+
+            return $activity;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateActivity(ProcessActivity $activity, array $data, User $actor): ProcessActivity
+    {
+        return DB::transaction(function () use ($activity, $data): ProcessActivity {
+            $activity->update([
+                'code' => ! empty($data['code']) ? trim((string) $data['code']) : $activity->code,
+                'name' => isset($data['name']) ? trim((string) $data['name']) : $activity->name,
+                'description' => array_key_exists('description', $data)
+                    ? (trim((string) ($data['description'] ?? '')) !== '' ? trim((string) $data['description']) : null)
+                    : $activity->description,
+                'owner_id' => array_key_exists('owner_id', $data)
+                    ? (! empty($data['owner_id']) ? (int) $data['owner_id'] : null)
+                    : $activity->owner_id,
+                'sequence' => array_key_exists('sequence', $data)
+                    ? max(1, (int) $data['sequence'])
+                    : $activity->sequence,
+                'inputs' => array_key_exists('inputs', $data)
+                    ? (trim((string) ($data['inputs'] ?? '')) !== '' ? trim((string) $data['inputs']) : null)
+                    : $activity->inputs,
+                'outputs' => array_key_exists('outputs', $data)
+                    ? (trim((string) ($data['outputs'] ?? '')) !== '' ? trim((string) $data['outputs']) : null)
+                    : $activity->outputs,
+                'systems_used' => array_key_exists('systems_used', $data)
+                    ? (trim((string) ($data['systems_used'] ?? '')) !== '' ? trim((string) $data['systems_used']) : null)
+                    : $activity->systems_used,
+                'status' => array_key_exists('status', $data) && ! empty($data['status'])
+                    ? (string) $data['status']
+                    : $activity->status,
+            ]);
+
+            return $activity->refresh();
+        });
+    }
+
+    public function deleteActivity(ProcessActivity $activity, User $actor): void
+    {
+        DB::transaction(function () use ($activity): void {
+            $process = $activity->businessProcess;
+            $code = $activity->code;
+            $name = $activity->name;
+            $activity->delete();
+
+            if ($process !== null) {
+                AuditTrailService::record(
+                    $process,
+                    'process_activity_deleted',
+                    'activities',
+                    ['code' => $code, 'name' => $name],
+                    null,
+                    "Removed activity {$code} — {$name} from process {$process->code}."
+                );
+            }
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function syncSupportingUnitsAndDependencies(BusinessProcess $process, array $data): void
+    {
+        $orgId = (int) $process->organization_id;
+        $now = now()->utc();
+
+        if (array_key_exists('supporting_business_unit_ids', $data)) {
+            $buIds = array_values(array_unique(array_map('intval', (array) ($data['supporting_business_unit_ids'] ?? []))));
+            $syncData = [];
+            foreach ($buIds as $buId) {
+                if ($buId > 0) {
+                    $syncData[$buId] = ['organization_id' => $orgId];
+                }
+            }
+            $process->supportingBusinessUnits()->sync($syncData);
+        }
+
+        foreach (['upstream' => 'upstream_process_ids', 'downstream' => 'downstream_process_ids'] as $direction => $key) {
+            if (! array_key_exists($key, $data)) {
+                continue;
+            }
+            $relatedIds = array_values(array_unique(array_filter(
+                array_map('intval', (array) ($data[$key] ?? [])),
+                static fn (int $id) => $id > 0 && $id !== (int) $process->id
+            )));
+
+            DB::table('process_dependencies')
+                ->where('organization_id', $orgId)
+                ->where('business_process_id', $process->id)
+                ->where('direction', $direction)
+                ->delete();
+
+            $rows = [];
+            foreach ($relatedIds as $relatedId) {
+                $rows[] = [
+                    'organization_id' => $orgId,
+                    'business_process_id' => $process->id,
+                    'related_process_id' => $relatedId,
+                    'direction' => $direction,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+            if ($rows !== []) {
+                DB::table('process_dependencies')->insertOrIgnore($rows);
+            }
+        }
     }
 }

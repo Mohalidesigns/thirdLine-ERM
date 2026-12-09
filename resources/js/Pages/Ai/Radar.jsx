@@ -93,6 +93,7 @@ export default function Radar({
     highImpact,
     neverReviewed,
     staleReviews,
+    exposureAnomalies = null,
 }) {
     const registerUrl = tryRoute('risk.emerging.index');
 
@@ -239,6 +240,52 @@ export default function Radar({
                         </div>
                     </section>
                 </>
+            )}
+
+            {exposureAnomalies && (
+                <section className="bg-white rounded-xl border border-gray-200 p-5 mt-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 className="text-sm font-semibold text-[#1A365D]">
+                                Detected Exposure Shifts &amp; Anomalies
+                            </h2>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                                {exposureAnomalies.governance_notice}
+                            </p>
+                        </div>
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            {exposureAnomalies.summary?.total_anomalies ?? 0} signal(s) · Advisory Only
+                        </span>
+                    </div>
+                    {(exposureAnomalies.anomalies ?? []).length === 0 ? (
+                        <p className="text-xs text-gray-500">
+                            No unusual residual score jumps, multi-KRI red spikes, or 90-day loss velocity surges detected.
+                        </p>
+                    ) : (
+                        <div className="divide-y divide-gray-100">
+                            {exposureAnomalies.anomalies.map((a) => (
+                                <div key={a.anomaly_key} className="py-3 flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                                a.severity === 'critical'
+                                                    ? 'bg-red-50 text-red-700 border border-red-200'
+                                                    : 'bg-orange-50 text-orange-700 border border-orange-200'
+                                            }`}>
+                                                {a.severity === 'critical' ? 'Critical Shift' : 'Elevated Shift'}
+                                            </span>
+                                            <span className="text-sm font-medium text-gray-900">{a.title}</span>
+                                        </div>
+                                        <p className="text-xs text-gray-600 mt-1">{a.explainability}</p>
+                                    </div>
+                                    <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                        Human Review Required
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
             )}
         </AuthenticatedLayout>
     );

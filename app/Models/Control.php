@@ -53,6 +53,8 @@ class Control extends Model
         'frequency',
         'automation_level',
         'owner_id',
+        'performer_id',
+        'reviewer_id',
         'business_unit_id',
         'effectiveness_rating',
         'effectiveness_pct',
@@ -141,6 +143,18 @@ class Control extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function performer(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'performer_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function reviewer(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewer_id');
+    }
+
     /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<BusinessUnit, $this> */
     public function businessUnit(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
@@ -160,6 +174,30 @@ class Control extends Model
     public function riskMappings(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->risks();
+    }
+
+    /**
+     * Canonical M:N Control <-> Process mappings (control_process_mappings).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<BusinessProcess, $this>
+     */
+    public function processes(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(BusinessProcess::class, 'control_process_mappings', 'control_id', 'business_process_id')
+            ->withPivot('organization_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Canonical M:N Control <-> KRI mappings (kri_control_mappings).
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<KeyRiskIndicator, $this>
+     */
+    public function kris(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(KeyRiskIndicator::class, 'kri_control_mappings', 'control_id', 'kri_id')
+            ->withPivot('organization_id')
+            ->withTimestamps();
     }
 
     /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */

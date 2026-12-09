@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Risk;
 
 use App\Http\Controllers\Controller;
+use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use Illuminate\Support\Facades\DB;
 use App\Models\Control;
 use App\Models\Risk;
 use App\Models\RiskCategory;
@@ -65,6 +67,22 @@ class AnalysisController extends Controller
 
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
+        }
+
+        if ($request->filled('business_process_id')) {
+            $processId = $request->integer('business_process_id');
+            $mappedRiskIds = DB::table('risk_process_mappings')
+                ->where('organization_id', $orgId)
+                ->where('business_process_id', $processId)
+                ->pluck('risk_id')
+                ->all();
+
+            $query->where(function ($sub) use ($processId, $mappedRiskIds) {
+                $sub->where('process_id', $processId);
+                if ($mappedRiskIds !== []) {
+                    $sub->orWhereIn('id', $mappedRiskIds);
+                }
+            });
         }
 
         $risks = $query->get();
@@ -150,6 +168,11 @@ class AnalysisController extends Controller
         $categories = RiskCategory::where('organization_id', $orgId)
             ->orderBy('name')->get(['id', 'name']);
 
+        $processes = BusinessProcess::where('organization_id', $orgId)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name']);
+
         // JS payload — click-to-show-risks resolves against this map without
         // extra round-trips, and respects the active view type.
         $risksForJs = $risks->map(fn ($r) => [
@@ -186,9 +209,11 @@ class AnalysisController extends Controller
             'filters' => [
                 'business_unit_id' => $request->integer('business_unit_id') ?: null,
                 'category_id' => $request->integer('category_id') ?: null,
+                'business_process_id' => $request->integer('business_process_id') ?: null,
             ],
             'businessUnits' => $businessUnits->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values(),
             'categories' => $categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->values(),
+            'processes' => $processes->map(fn ($p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name])->values(),
         ]);
     }
 

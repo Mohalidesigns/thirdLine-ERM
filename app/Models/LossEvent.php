@@ -77,10 +77,13 @@ class LossEvent extends Model
         'title',
         'description',
         'initial_root_cause',
+        'root_cause_category',
         'date_of_loss',
         'date_discovered',
         'date_reported',
         'business_unit_id',
+        'process_id',
+        'process_activity_id',
         'department',
         'branch_name',
         'responsible_officer_id',
@@ -127,6 +130,13 @@ class LossEvent extends Model
         'operational_disruption_hrs',
         'indirect_cost_kobo',
         'risk_register_id',
+        'control_id',
+        'incident_id',
+        'linked_issue_id',
+        'reassessment_triggered_at',
+        'reassessment_triggered_by',
+        'triggered_rcsa_assessment_id',
+        'reassessment_notes',
         'assigned_to_id',
         'current_approval_stage',
         'created_by',
@@ -170,6 +180,7 @@ class LossEvent extends Model
         'is_regulatory_reportable' => 'boolean',
         'approved_at' => 'datetime',
         'status_changed_at' => 'datetime',
+        'reassessment_triggered_at' => 'datetime',
     ];
 
     protected static function boot(): void
@@ -236,6 +247,56 @@ class LossEvent extends Model
     public function businessUnit(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class);
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<BusinessProcess, $this> */
+    public function process(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(BusinessProcess::class, 'process_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<ProcessActivity, $this> */
+    public function processActivity(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ProcessActivity::class, 'process_activity_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Control, $this> */
+    public function control(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Control::class, 'control_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Incident, $this> */
+    public function incident(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Incident::class, 'incident_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Issue, $this> */
+    public function linkedIssue(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Issue::class, 'linked_issue_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function reassessmentTriggeredBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reassessment_triggered_by');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\App\Models\Rcsa\RcsaAssessment, $this> */
+    public function triggeredRcsaAssessment(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(\App\Models\Rcsa\RcsaAssessment::class, 'triggered_rcsa_assessment_id');
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Risk, $this> */
+    public function mappedRisks(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Risk::class, 'loss_event_risk_mappings', 'loss_event_id', 'risk_id')
+            ->withPivot('organization_id')
+            ->withTimestamps();
     }
 
     public function responsibleOfficer()

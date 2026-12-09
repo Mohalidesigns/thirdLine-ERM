@@ -74,6 +74,15 @@ export default function Review({ assessment, sections = [], liveScore = {}, scop
                 }
                 actions={
                     <div className="flex items-center gap-2">
+                        {assessment.status === 'scoped' && can.issue && assessment.send_url && (
+                            <button
+                                type="button"
+                                onClick={() => router.post(assessment.send_url, {}, { preserveScroll: true })}
+                                className="btn-primary text-xs"
+                            >
+                                Send to Vendor
+                            </button>
+                        )}
                         {assessment.engagement.tier && <TierBadge tier={assessment.engagement.tier} />}
                         <StatusBadge status={assessment.status} />
                     </div>
@@ -328,6 +337,15 @@ function Answer({ assessment, response, messages, options, canReview, open, onTo
                             {response.carry_forward_cycles > 0 &&
                                 ` Carried ${response.carry_forward_cycles} cycle(s) — its confidence is decayed accordingly.`}
                         </p>
+                    )}
+
+                    {response.value && (
+                        <div className="mt-2 rounded border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-800">
+                            <span className="block text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                                Vendor response
+                            </span>
+                            <p className="mt-0.5 whitespace-pre-line">{response.value}</p>
+                        </div>
                     )}
 
                     {response.vendor_comment && (

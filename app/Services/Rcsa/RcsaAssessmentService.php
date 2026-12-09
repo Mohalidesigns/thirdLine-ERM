@@ -149,6 +149,8 @@ class RcsaAssessmentService
                 'inherent_impact',
                 'existing_control',
                 'control_effectiveness',
+                'design_effectiveness',
+                'operating_effectiveness',
                 'residual_likelihood',
                 'residual_impact',
                 'treatment_override',

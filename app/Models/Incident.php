@@ -58,6 +58,7 @@ class Incident extends Model
         'organization_id', 'incident_ref', 'title', 'description', 'description_rich',
         'incident_type', 'basel_event_type', 'severity', 'occurred_at', 'detected_at',
         'detection_method', 'reported_at', 'reported_by', 'business_unit_id', 'process_id',
+        'process_activity_id', 'control_id', 'linked_loss_event_id', 'linked_issue_id',
         'status', 'gross_loss_minor', 'recovery_minor', 'net_loss_minor', 'currency',
         'near_miss', 'is_reportable', 'regulator_ids', 'notification_due_at', 'notified_at',
         'notification_reference', 'root_cause', 'root_cause_rich', 'root_cause_category',
@@ -132,6 +133,30 @@ class Incident extends Model
     public function process(): BelongsTo
     {
         return $this->belongsTo(BusinessProcess::class, 'process_id');
+    }
+
+    /** @return BelongsTo<ProcessActivity, $this> */
+    public function processActivity(): BelongsTo
+    {
+        return $this->belongsTo(ProcessActivity::class, 'process_activity_id');
+    }
+
+    /** @return BelongsTo<Control, $this> */
+    public function control(): BelongsTo
+    {
+        return $this->belongsTo(Control::class, 'control_id');
+    }
+
+    /** @return BelongsTo<LossEvent, $this> */
+    public function linkedLossEvent(): BelongsTo
+    {
+        return $this->belongsTo(LossEvent::class, 'linked_loss_event_id');
+    }
+
+    /** @return BelongsTo<Issue, $this> */
+    public function linkedIssue(): BelongsTo
+    {
+        return $this->belongsTo(Issue::class, 'linked_issue_id');
     }
 
     /** @return HasMany<IncidentAction, $this> */

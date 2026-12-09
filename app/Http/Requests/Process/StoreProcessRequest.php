@@ -65,13 +65,42 @@ class StoreProcessRequest extends FormRequest
             'apqc_code' => ['nullable', 'string', 'max:32'],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'objectives' => ['nullable', 'string', 'max:5000'],
+            'regulatory_relevance' => ['nullable', 'string', 'max:5000'],
+            'key_systems' => ['nullable'],
+            'third_party_dependencies' => ['nullable'],
             'owner_id' => [
                 'nullable',
                 'integer',
                 Rule::exists('users', 'id')->where('organization_id', $orgId),
             ],
+            'risk_owner_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where('organization_id', $orgId),
+            ],
             'criticality' => ['nullable', 'string', Rule::in(BusinessProcess::CRITICALITIES)],
+            'frequency' => ['nullable', 'string', Rule::in(BusinessProcess::FREQUENCIES)],
+            'status' => ['nullable', 'string', Rule::in(BusinessProcess::STATUSES)],
+            'effective_date' => ['nullable', 'date'],
+            'last_review_date' => ['nullable', 'date'],
+            'next_review_date' => ['nullable', 'date'],
             'is_active' => ['nullable', 'boolean'],
+            'supporting_business_unit_ids' => ['nullable', 'array'],
+            'supporting_business_unit_ids.*' => [
+                'integer',
+                Rule::exists('business_units', 'id')->where('organization_id', $orgId),
+            ],
+            'upstream_process_ids' => ['nullable', 'array'],
+            'upstream_process_ids.*' => [
+                'integer',
+                Rule::exists('business_processes', 'id')->where('organization_id', $orgId)->whereNull('deleted_at'),
+            ],
+            'downstream_process_ids' => ['nullable', 'array'],
+            'downstream_process_ids.*' => [
+                'integer',
+                Rule::exists('business_processes', 'id')->where('organization_id', $orgId)->whereNull('deleted_at'),
+            ],
         ];
     }
 

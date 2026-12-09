@@ -96,6 +96,8 @@ class FileUploadService
      */
     public const PROFILE_BCMS_EVIDENCE = 'bcms_evidence';
 
+    public const PROFILE_PRA_DOCUMENT = 'pra_document';
+
     /**
      * profile => [extensions, max_kilobytes]
      *
@@ -165,6 +167,11 @@ class FileUploadService
             'extensions' => ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'docx', 'xlsx', 'csv', 'txt'],
             'max_kilobytes' => 20480,
         ],
+
+        self::PROFILE_PRA_DOCUMENT => [
+            'extensions' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'vsdx', 'txt', 'png', 'jpg', 'jpeg'],
+            'max_kilobytes' => 20480,
+        ],
     ];
 
     /**
@@ -186,10 +193,12 @@ class FileUploadService
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => ['xlsx'],
         'application/vnd.ms-powerpoint' => ['ppt'],
         'application/vnd.openxmlformats-officedocument.presentationml.presentation' => ['pptx'],
+        'application/vnd.visio' => ['vsdx'],
+        'application/vnd.ms-visio.drawing' => ['vsdx'],
         // Office Open XML files are ZIP containers. Some libmagic builds report
         // the container rather than the specific type, so the client's own
         // extension is allowed to disambiguate WITHIN this set only.
-        'application/zip' => ['xlsx', 'docx', 'pptx', 'zip'],
+        'application/zip' => ['xlsx', 'docx', 'pptx', 'vsdx', 'zip'],
         'text/csv' => ['csv'],
         'application/csv' => ['csv'],
         'text/plain' => ['txt', 'csv'],

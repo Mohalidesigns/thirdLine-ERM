@@ -44,6 +44,7 @@ export default function Regulatory({
                 title="CBN Regulatory Compliance Report"
                 subtitle={`ORMS compliance status, regulatory returns, and CBN directive tracking · Q${quarter} ${year}`}
                 routeName="risk.reports.regulatory"
+                formats={['pdf', 'xlsx', 'docx']}
                 actions={<LibraryLink />}
             >
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">

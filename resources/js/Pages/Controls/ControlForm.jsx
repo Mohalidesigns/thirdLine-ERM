@@ -124,6 +124,28 @@ export default function ControlForm({
                         <InputError message={errors.owner_id} className="mt-1" />
                     </Field>
 
+                    <Field label="Control performer" error={errors.performer_id}>
+                        <select value={data.performer_id ?? ''} onChange={set('performer_id')} className={SELECT}>
+                            <option value="">Select performer (optional)</option>
+                            {users.map((user) => (
+                                <option key={user.id} value={user.id}>
+                                    {user.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+
+                    <Field label="Control reviewer" error={errors.reviewer_id}>
+                        <select value={data.reviewer_id ?? ''} onChange={set('reviewer_id')} className={SELECT}>
+                            <option value="">Select reviewer (optional)</option>
+                            {users.map((user) => (
+                                <option key={user.id} value={user.id}>
+                                    {user.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+
                     <Field label="Business unit" error={errors.business_unit_id}>
                         <select value={data.business_unit_id ?? ''} onChange={set('business_unit_id')} className={SELECT}>
                             <option value="">Select business unit</option>

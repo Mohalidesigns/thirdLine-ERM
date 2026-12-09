@@ -11,8 +11,12 @@ class FlagRiskForReview
         $lossEvent = $event->lossEvent;
 
         // Get the linked risk
-        if ($lossEvent->risk_id) {
+        if ($lossEvent->risk_register_id) {
             $risk = $lossEvent->risk;
+
+            if (! $risk) {
+                return;
+            }
 
             // Count loss events in the last 12 months
             $lossEventCount = $risk->lossEvents()

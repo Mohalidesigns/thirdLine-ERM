@@ -13,6 +13,8 @@ export default function Edit({ control, businessUnits = [], users = [], options 
         control_nature: control.control_nature ?? '',
         frequency: control.frequency ?? '',
         owner_id: control.owner_id ?? '',
+        performer_id: control.performer_id ?? '',
+        reviewer_id: control.reviewer_id ?? '',
         business_unit_id: control.business_unit_id ?? '',
         effectiveness_rating: control.effectiveness_rating ?? '',
         status: control.status ?? 'active',

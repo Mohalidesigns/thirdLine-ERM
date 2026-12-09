@@ -28,6 +28,7 @@ use App\Models\IncidentAction;
 use App\Models\IncidentNotification;
 use App\Models\IncidentTimelineEntry;
 use App\Models\Issue;
+use App\Models\IssueActionTask;
 use App\Models\IssueRemediationAction;
 use App\Models\JobRun;
 use App\Models\KeyRiskIndicator;
@@ -119,6 +120,8 @@ class MorphTypes
         return [
             'approval_request' => ApprovalRequest::class,
             'assessment_campaign' => AssessmentCampaign::class,
+            'pra_request' => \App\Models\Pra\PraRequest::class,
+            'pra_assessment' => \App\Models\Pra\PraAssessment::class,
             /*
              * BCMS. The seven types a `bcms_dependencies` row may point at
              * (ADR 0002) live in THIS map rather than in a BCMS-local one,
@@ -186,6 +189,7 @@ class MorphTypes
             'issue' => Issue::class,
             'job_run' => JobRun::class,
             'issue_remediation_action' => IssueRemediationAction::class,
+            'issue_action_task' => IssueActionTask::class,
             'key_risk_indicator' => KeyRiskIndicator::class,
             'kri_measurement' => KriMeasurement::class,
             // ADR 0026 section 13: the departmental KRI cycle is audited

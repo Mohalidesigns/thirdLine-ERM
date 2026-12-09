@@ -11,10 +11,16 @@ use App\Http\Requests\Kri\ResolveBreachRequest;
 use App\Http\Requests\Kri\StoreKriRequest;
 use App\Http\Requests\Kri\UpdateKriRequest;
 use App\Http\Requests\Kri\UpdateKriThresholdsRequest;
+use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use App\Models\Control;
+use App\Models\Issue;
 use App\Models\KeyRiskIndicator;
+use App\Models\KriReadingRevision;
+use App\Models\KriThresholdChangeRequest;
 use App\Models\MeasureBreach;
 use App\Models\MeasureValue;
+use App\Models\Rcsa\RcsaCycle;
 use App\Models\Risk;
 use App\Models\User;
 use App\Presenters\FormSchemaPresenter;
@@ -22,6 +28,7 @@ use App\Presenters\GridPresenter;
 use App\Presenters\Kri\KriLibraryPresenter;
 use App\Presenters\Kri\KriReturnPresenter;
 use App\Services\AuditTrailService;
+use App\Services\Kri\KriGovernanceService;
 use App\Services\Kri\KriRedBandService;
 use App\Services\Kri\KriService;
 use App\Services\Kri\RedBandExplanation;
@@ -188,14 +195,145 @@ class KriController extends Controller
     /*  Show / edit / update / destroy */
     /* ------------------------------------------------------------------ */
 
-    public function show(KeyRiskIndicator $kri, KriRedBandService $redBand, KriBandRule $bandRule, KriMeasureBridge $bridge, PeriodService $periods)
+    public function show(Request $request, KeyRiskIndicator $kri, KriRedBandService $redBand, KriBandRule $bandRule, KriMeasureBridge $bridge, PeriodService $periods)
     {
         Gate::authorize('view', $kri);
 
-        $kri->load(['risk', 'owner']);
+        $kri->load(['risk', 'risks', 'owner', 'dataProvider', 'approver', 'processes', 'controls']);
         $readings = $this->kris->readings($kri);
         $redInfo = $this->redReadingInfo($kri, collect($readings->items()));
         $defaultPeriod = $periods->resolve(KriWorkingCalendar::today(), $bridge->periodTypeFor($kri), TenantContext::organizationId());
+        $orgId = TenantContext::organizationId();
+        $user = $request->user();
+
+        $revisions = KriReadingRevision::query()
+            ->where('kri_id', $kri->id)
+            ->with(['period', 'enteredBy', 'validatedBy'])
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get()
+            ->map(fn (KriReadingRevision $rev) => [
+                'id' => $rev->id,
+                'period' => $rev->period?->name,
+                'revisionNumber' => $rev->revision_number,
+                'supersedesId' => $rev->supersedes_revision_id,
+                'isSuperseded' => (bool) $rev->is_superseded,
+                'validationStatus' => $rev->validation_status ?? KriReadingRevision::VALIDATION_PENDING,
+                'validatedBy' => $rev->validatedBy?->name,
+                'validatedAt' => $rev->validated_at?->format('d M Y, H:i'),
+                'validationNotes' => $rev->validation_notes,
+                'canValidate' => ! $rev->is_superseded
+                    && $rev->isPendingValidation()
+                    && $user !== null
+                    && Gate::forUser($user)->allows('validateReading', [$kri, $rev]),
+                'value' => (float) $rev->value,
+                'band' => $rev->rag_band,
+                'dataSource' => $rev->data_source,
+                'correctionReason' => $rev->correction_reason,
+                'enteredBy' => $rev->enteredBy?->name,
+                'recordedAt' => $rev->entered_at?->format('d M Y, H:i'),
+            ])->all();
+
+        $thresholdChanges = KriThresholdChangeRequest::query()
+            ->where('kri_id', $kri->id)
+            ->with(['requester', 'decider'])
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (KriThresholdChangeRequest $req) => [
+                'id' => $req->id,
+                'direction' => $req->direction,
+                'oldGreen' => $req->old_green_threshold,
+                'oldRed' => $req->old_red_threshold,
+                'newGreen' => $req->new_green_threshold,
+                'newRed' => $req->new_red_threshold,
+                'reason' => $req->change_reason,
+                'status' => $req->status,
+                'requestedBy' => $req->requester?->name,
+                'requestedAt' => $req->requested_at?->format('d M Y, H:i'),
+                'decidedBy' => $req->decider?->name,
+                'decidedAt' => $req->decided_at?->format('d M Y, H:i'),
+                'decisionNotes' => $req->decision_notes,
+                'canDecide' => $req->isPending() && $user !== null && Gate::forUser($user)->allows('decideThresholdChange', [$kri, $req]),
+            ])->all();
+
+        $linkedProcesses = $kri->processes->map(fn (BusinessProcess $p) => [
+            'id' => (int) $p->id,
+            'code' => $p->code,
+            'name' => $p->name,
+            'url' => route('risk.processes.show', $p),
+        ])->values()->all();
+
+        $linkedControls = $kri->controls->map(fn (Control $c) => [
+            'id' => (int) $c->id,
+            'code' => $c->control_code,
+            'name' => $c->name,
+        ])->values()->all();
+
+        $linkedRisks = $kri->risks->map(fn (Risk $r) => [
+            'id' => (int) $r->id,
+            'code' => $r->risk_code,
+            'title' => $r->title,
+            'url' => route('risk.register.show', $r),
+        ])->values()->all();
+
+        $processOptions = Gate::allows('update', $kri)
+            ? BusinessProcess::query()
+                ->where('organization_id', $orgId)
+                ->orderBy('name')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (BusinessProcess $p) => ['id' => (int) $p->id, 'code' => $p->code, 'name' => $p->name])
+                ->all()
+            : [];
+
+        $controlOptions = Gate::allows('update', $kri)
+            ? Control::query()
+                ->where('organization_id', $orgId)
+                ->orderBy('control_code')
+                ->get(['id', 'control_code', 'name'])
+                ->map(fn (Control $c) => ['id' => (int) $c->id, 'code' => $c->control_code, 'name' => $c->name])
+                ->all()
+            : [];
+
+        $riskOptions = Gate::allows('update', $kri)
+            ? Risk::query()
+                ->where('organization_id', $orgId)
+                ->orderBy('risk_code')
+                ->limit(200)
+                ->get(['id', 'risk_code', 'title'])
+                ->map(fn (Risk $r) => ['id' => (int) $r->id, 'code' => $r->risk_code, 'title' => $r->title])
+                ->all()
+            : [];
+
+        $openIssueOptions = Gate::allows('kri.acknowledge_breach')
+            ? Issue::query()
+                ->where('organization_id', $orgId)
+                ->whereNotIn('issue_status', ['CLOSED', 'CANCELLED'])
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get(['id', 'issue_reference', 'title', 'issue_status'])
+                ->map(fn (Issue $i) => [
+                    'id' => (int) $i->id,
+                    'reference' => $i->issue_reference,
+                    'title' => $i->title,
+                    'status' => $i->issue_status,
+                ])
+                ->all()
+            : [];
+
+        $openRcsaCycles = Gate::allows('kri.acknowledge_breach')
+            ? RcsaCycle::query()
+                ->where('organization_id', $orgId)
+                ->whereIn('status', [RcsaCycle::OPEN, RcsaCycle::IN_REVIEW])
+                ->orderByDesc('period_start')
+                ->limit(20)
+                ->get(['id', 'name', 'status'])
+                ->map(fn (RcsaCycle $c) => ['id' => (int) $c->id, 'name' => $c->name, 'status' => $c->status])
+                ->all()
+            : [];
+
+        $breaches = $this->kris->breachesFor($kri);
+        $breaches->loadMissing(['linkedIssue:id,issue_reference,issue_status', 'dispositionBy:id,name', 'triggeredRcsaAssessment:id,status']);
 
         return Inertia::render('Kri/Show', [
             'kri' => $this->detail($kri),
@@ -208,6 +346,7 @@ class KriController extends Controller
                     'band' => $value->rag_band,
                     'enteredBy' => $value->enteredBy?->name,
                     'recordedAt' => $value->entered_at?->format('d M Y, H:i'),
+                    'source' => $value->source,
                     'root_cause' => $redInfo[$value->period_id]['root_cause'] ?? null,
                     'issue' => $redInfo[$value->period_id]['issue'] ?? null,
                 ])->all(),
@@ -218,14 +357,40 @@ class KriController extends Controller
                     'total' => $readings->total(),
                 ],
             ],
-            'breaches' => $this->kris->breachesFor($kri)->map(fn (MeasureBreach $breach) => [
+            'readingRevisions' => $revisions,
+            'thresholdChanges' => $thresholdChanges,
+            'linkedRisks' => $linkedRisks,
+            'linkedProcesses' => $linkedProcesses,
+            'linkedControls' => $linkedControls,
+            'riskOptions' => $riskOptions,
+            'processOptions' => $processOptions,
+            'controlOptions' => $controlOptions,
+            'openIssueOptions' => $openIssueOptions,
+            'openRcsaCycles' => $openRcsaCycles,
+            'breachDispositions' => MeasureBreach::DISPOSITIONS,
+            'breaches' => $breaches->map(fn (MeasureBreach $breach) => [
                 'id' => $breach->id,
                 'period' => $breach->period?->name,
                 'from' => $breach->band_from,
                 'to' => $breach->band_to,
                 'status' => $breach->status,
+                'disposition' => $breach->disposition,
+                'dispositionNotes' => $breach->disposition_notes,
+                'dispositionBy' => $breach->dispositionBy?->name,
                 'breachedAt' => $breach->breached_at?->format('d M Y'),
                 'acknowledgedBy' => $breach->acknowledgedBy?->name,
+                'linkedIssue' => $breach->linkedIssue ? [
+                    'id' => (int) $breach->linkedIssue->id,
+                    'reference' => $breach->linkedIssue->issue_reference,
+                    'status' => $breach->linkedIssue->issue_status,
+                    'url' => route('risk.issues.show', $breach->linkedIssue),
+                ] : null,
+                'triggeredAssessment' => $breach->triggeredRcsaAssessment ? [
+                    'id' => (int) $breach->triggeredRcsaAssessment->id,
+                    'status' => $breach->triggeredRcsaAssessment->status,
+                    'url' => route('rcsa.assessments.show', $breach->triggeredRcsaAssessment),
+                ] : null,
+                'reassessmentTriggeredAt' => $breach->reassessment_triggered_at?->format('d M Y, H:i'),
             ])->all(),
             'bandRule' => KriBandRule::withPeriod($bandRule->forReading($kri, $defaultPeriod), $defaultPeriod),
             'openKriIssue' => $this->openIssuePayload($redBand->openIssueFor($kri)),
@@ -236,6 +401,7 @@ class KriController extends Controller
                 'delete' => Gate::allows('delete', $kri),
                 'recordMeasurement' => Gate::allows('recordMeasurement', $kri),
                 'acknowledgeBreach' => $kri->id && Gate::allows('kri.acknowledge_breach'),
+                'approveDefinition' => $user !== null && Gate::forUser($user)->allows('approveDefinition', $kri),
             ],
         ]);
     }
@@ -345,6 +511,246 @@ class KriController extends Controller
         }
 
         return back()->with($band === 'red' ? 'warning' : 'success', $message);
+    }
+
+    /**
+     * Phase 4: Append-only correction of an existing KRI reading (supersession).
+     */
+    public function correctReading(Request $request, KeyRiskIndicator $kri, MeasureValue $reading, KriGovernanceService $governance)
+    {
+        Gate::authorize('recordMeasurement', $kri);
+
+        $validated = $request->validate([
+            'value' => ['required', 'numeric'],
+            'correction_reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $result = $governance->correctReading(
+                $kri,
+                $reading,
+                (float) $validated['value'],
+                $validated['correction_reason'],
+                $request->user(),
+                $validated['notes'] ?? null,
+            );
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with(
+            'success',
+            "Reading superseded with revision #{$result['revision']->revision_number}."
+        );
+    }
+
+    /**
+     * Phase 4: Request a governed threshold change (Maker step).
+     */
+    public function requestThresholdChange(Request $request, KeyRiskIndicator $kri, KriGovernanceService $governance)
+    {
+        Gate::authorize('update', $kri);
+
+        $validated = $request->validate([
+            'direction' => ['nullable', 'in:higher_is_worse,lower_is_worse'],
+            'green_threshold' => ['nullable', 'numeric'],
+            'red_threshold' => ['required', 'numeric'],
+            'change_reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $governance->requestThresholdChange(
+            $kri,
+            isset($validated['green_threshold']) ? (float) $validated['green_threshold'] : null,
+            (float) $validated['red_threshold'],
+            $validated['change_reason'],
+            $request->user(),
+            $validated['direction'] ?? null,
+        );
+
+        return back()->with('success', 'Threshold change request submitted for independent approval.');
+    }
+
+    /**
+     * Phase 4: Approve or reject a pending threshold change request (Checker step, Maker-Checker SoD).
+     */
+    public function decideThresholdChange(Request $request, KeyRiskIndicator $kri, KriThresholdChangeRequest $changeRequest, KriGovernanceService $governance)
+    {
+        if ((int) $changeRequest->kri_id !== (int) $kri->id) {
+            abort(404);
+        }
+
+        Gate::authorize('decideThresholdChange', [$kri, $changeRequest]);
+
+        $validated = $request->validate([
+            'decision' => ['required', 'in:approved,rejected'],
+            'decision_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $governance->decideThresholdChange(
+                $changeRequest,
+                $validated['decision'],
+                $validated['decision_notes'] ?? null,
+                $request->user(),
+            );
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $verb = $validated['decision'] === 'approved' ? 'approved and applied' : 'rejected';
+
+        return back()->with('success', "Threshold change request {$verb}.");
+    }
+
+    /**
+     * Phase 4 / Phase F: Sync canonical KRI <-> Process, Control, and Risk M:N mappings.
+     */
+    public function syncMappings(Request $request, KeyRiskIndicator $kri, KriGovernanceService $governance)
+    {
+        Gate::authorize('update', $kri);
+
+        $validated = $request->validate([
+            'process_ids' => ['present', 'array'],
+            'process_ids.*' => ['integer'],
+            'control_ids' => ['present', 'array'],
+            'control_ids.*' => ['integer'],
+            'risk_ids' => ['nullable', 'array'],
+            'risk_ids.*' => ['integer'],
+        ]);
+
+        $governance->syncMappings(
+            $kri,
+            $validated['process_ids'],
+            $validated['control_ids'],
+            $request->user(),
+            array_key_exists('risk_ids', $validated) ? ($validated['risk_ids'] ?? []) : null,
+        );
+
+        return back()->with('success', 'KRI mappings updated.');
+    }
+
+    /**
+     * Phase F (#49): Maker-Checker approval/rejection of a KRI definition.
+     */
+    public function decideApproval(Request $request, KeyRiskIndicator $kri, KriGovernanceService $governance)
+    {
+        Gate::authorize('approveDefinition', $kri);
+
+        $validated = $request->validate([
+            'decision' => ['required', 'in:approved,rejected'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $governance->decideKriApproval($kri, $validated['decision'], $validated['notes'] ?? null, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "KRI definition {$validated['decision']}.");
+    }
+
+    /**
+     * Phase F (#49): Maker-Checker validation/rejection of a KRI reading revision.
+     */
+    public function validateReading(Request $request, KeyRiskIndicator $kri, KriReadingRevision $revision, KriGovernanceService $governance)
+    {
+        if ((int) $revision->kri_id !== (int) $kri->id) {
+            abort(404);
+        }
+
+        Gate::authorize('validateReading', [$kri, $revision]);
+
+        $validated = $request->validate([
+            'decision' => ['required', 'in:validated,rejected'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $governance->validateReadingRevision($revision, $validated['decision'], $validated['notes'] ?? null, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "KRI reading revision #{$revision->revision_number} {$validated['decision']}.");
+    }
+
+    /**
+     * Phase F (#50): Document investigation disposition for a KRI breach.
+     */
+    public function recordBreachDisposition(Request $request, MeasureBreach $breach, KriGovernanceService $governance)
+    {
+        Gate::authorize('recordDisposition', $breach);
+
+        $validated = $request->validate([
+            'disposition' => ['required', 'in:'.implode(',', MeasureBreach::DISPOSITIONS)],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $governance->recordBreachDisposition($breach, $validated['disposition'], $validated['notes'] ?? null, $request->user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'Breach investigation disposition recorded.');
+    }
+
+    /**
+     * Phase F (#52): Link a KRI breach to an existing Issue rather than duplicating.
+     */
+    public function linkBreachIssue(Request $request, MeasureBreach $breach, KriGovernanceService $governance)
+    {
+        Gate::authorize('linkIssue', $breach);
+
+        $validated = $request->validate([
+            'issue_id' => ['required', 'integer', 'exists:issues,id'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $issue = Issue::query()
+            ->where('organization_id', TenantContext::organizationId())
+            ->findOrFail((int) $validated['issue_id']);
+
+        try {
+            $governance->linkBreachToExistingIssue($breach, $issue, $request->user(), $validated['notes'] ?? null);
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Breach linked to existing issue {$issue->issue_reference}.");
+    }
+
+    /**
+     * Phase F (#53): Trigger RCSA reassessment from a material KRI breach.
+     */
+    public function triggerBreachReassessment(Request $request, MeasureBreach $breach, KriGovernanceService $governance)
+    {
+        Gate::authorize('triggerReassessment', $breach);
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:2000'],
+            'rcsa_cycle_id' => ['nullable', 'integer', 'exists:rcsa_cycles,id'],
+        ]);
+
+        try {
+            $result = $governance->triggerRcsaReassessment(
+                $breach,
+                $request->user(),
+                $validated['reason'] ?? null,
+                isset($validated['rcsa_cycle_id']) ? (int) $validated['rcsa_cycle_id'] : null,
+            );
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        $msg = 'RCSA reassessment triggered.';
+        if ($result['assessment'] !== null) {
+            $msg .= " Assessment #{$result['assessment']->id} is ready in the RCSA workspace.";
+        }
+
+        return back()->with('success', $msg);
     }
 
     /* ------------------------------------------------------------------ */
@@ -572,10 +978,15 @@ class KriController extends Controller
             'targetValue' => $kri->target_value === null ? null : (float) $kri->target_value,
             'trend' => $kri->trend_direction,
             'isActive' => (bool) $kri->is_active,
+            'approvalStatus' => $kri->approval_status ?? KeyRiskIndicator::APPROVAL_APPROVED,
+            'approvedBy' => $kri->approver?->name,
+            'approvedAt' => $kri->approved_at?->format('d M Y, H:i'),
+            'approvalNotes' => $kri->approval_notes,
             'direction' => $kri->threshold_direction,
             'greenThreshold' => $kri->green_threshold,
             'redThreshold' => $kri->red_threshold,
             'owner' => $kri->owner?->name,
+            'dataProvider' => $kri->dataProvider?->name,
             'risk' => $kri->risk ? [
                 'code' => $kri->risk->risk_code,
                 'title' => $kri->risk->title,

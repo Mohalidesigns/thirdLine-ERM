@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AppLayout';
 import DonutChart from '@thirdline/ui/Components/DonutChart';
 import EmptyState from '@thirdline/ui/Components/EmptyState';
@@ -43,6 +43,9 @@ export default function Dashboard({
     byGroup = [],
     byCriticality = [],
     unmappedCritical = [],
+    coverageAnalytics = {},
+    filters = {},
+    filterOptions = {},
     can = {},
 }) {
     const totalProcesses = kpis.total_processes ?? 0;
@@ -72,6 +75,40 @@ export default function Dashboard({
         }));
 
     const isEmpty = totalProcesses === 0 && totalSubProcesses === 0;
+    const hasActiveFilters = Boolean(
+        filters.business_unit_id ||
+            filters.process_group_id ||
+            filters.owner_id ||
+            filters.criticality ||
+            filters.status,
+    );
+
+    const applyFilter = (key, value) => {
+        const next = {
+            business_unit_id: filters.business_unit_id ?? '',
+            process_group_id: filters.process_group_id ?? '',
+            owner_id: filters.owner_id ?? '',
+            criticality: filters.criticality ?? '',
+            status: filters.status ?? '',
+            [key]: value,
+        };
+        const clean = Object.fromEntries(
+            Object.entries(next).filter(([, v]) => v !== '' && v !== null && v !== undefined),
+        );
+        router.get(route('risk.processes.dashboard'), clean, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
+
+    const clearFilters = () => {
+        router.get(route('risk.processes.dashboard'), {}, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
 
     return (
         <AuthenticatedLayout title="Process Dashboard">
@@ -130,6 +167,113 @@ export default function Dashboard({
                     </div>
                 }
             />
+
+            {/* Dashboard Filter Bar */}
+            <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                    <div>
+                        <label htmlFor="dash-bu" className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                            Department
+                        </label>
+                        <select
+                            id="dash-bu"
+                            value={filters.business_unit_id ?? ''}
+                            onChange={(e) => applyFilter('business_unit_id', e.target.value)}
+                            className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">All Departments</option>
+                            {(filterOptions.businessUnits ?? []).map((bu) => (
+                                <option key={bu.id} value={bu.id}>
+                                    {bu.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="dash-group" className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                            Process Group
+                        </label>
+                        <select
+                            id="dash-group"
+                            value={filters.process_group_id ?? ''}
+                            onChange={(e) => applyFilter('process_group_id', e.target.value)}
+                            className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">All Groups</option>
+                            {(filterOptions.processGroups ?? []).map((g) => (
+                                <option key={g.id} value={g.id}>
+                                    {g.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="dash-owner" className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                            Owner
+                        </label>
+                        <select
+                            id="dash-owner"
+                            value={filters.owner_id ?? ''}
+                            onChange={(e) => applyFilter('owner_id', e.target.value)}
+                            className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">All Owners</option>
+                            {(filterOptions.owners ?? []).map((u) => (
+                                <option key={u.id} value={u.id}>
+                                    {u.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="dash-crit" className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                            Criticality
+                        </label>
+                        <select
+                            id="dash-crit"
+                            value={filters.criticality ?? ''}
+                            onChange={(e) => applyFilter('criticality', e.target.value)}
+                            className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">All Criticalities</option>
+                            {(filterOptions.criticalities ?? ['critical', 'high', 'medium', 'low']).map((c) => (
+                                <option key={c} value={c}>
+                                    {CRITICALITY_META[c]?.label ?? c}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="dash-status" className="block text-[11px] font-semibold text-gray-500 uppercase mb-1">
+                            Lifecycle Status
+                        </label>
+                        <select
+                            id="dash-status"
+                            value={filters.status ?? ''}
+                            onChange={(e) => applyFilter('status', e.target.value)}
+                            className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-[#1A365D]/20 focus:border-[#1A365D]"
+                        >
+                            <option value="">Active (Default)</option>
+                            {(filterOptions.statuses ?? ['draft', 'active', 'under_review', 'inactive']).map((s) => (
+                                <option key={s} value={s}>
+                                    {s.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex justify-end">
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={clearFilters}
+                                className="btn-secondary text-xs w-full sm:w-auto"
+                            >
+                                Clear Filters
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
 
             {/* KPI Tile Row */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4 mb-6">
@@ -485,6 +629,151 @@ export default function Dashboard({
                             </div>
                         )}
                     </div>
+
+                    {/* Phase 5: Process Risk Coverage & Blind-Spot Matrix */}
+                    {(coverageAnalytics?.matrix?.length ?? 0) > 0 && (
+                        <div className="mt-6 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                            <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <h2 className="text-base font-semibold text-[#1A365D]">
+                                        Process Risk Coverage &amp; Concentration Matrix
+                                    </h2>
+                                    <p className="text-xs text-gray-500 mt-0.5">
+                                        End-to-end risk, control, KRI, issue, RCSA, and event coverage per process
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3 text-xs">
+                                    <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">
+                                        Unassessed: {coverageAnalytics.summary?.unassessed_processes_count ?? 0}
+                                    </span>
+                                    <span className="px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-200 font-medium">
+                                        Uncontrolled High Risks: {coverageAnalytics.summary?.uncontrolled_high_risk_processes_count ?? 0}
+                                    </span>
+                                    <span className="px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 font-medium">
+                                        Unmonitored Critical: {coverageAnalytics.summary?.unmonitored_critical_processes_count ?? 0}
+                                    </span>
+                                    {(coverageAnalytics.summary?.overdue_assessments_count ?? 0) > 0 && (
+                                        <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-medium">
+                                            Overdue Reviews/RCSA: {coverageAnalytics.summary.overdue_assessments_count}
+                                        </span>
+                                    )}
+                                    {coverageAnalytics.summary?.avg_coverage_score !== null &&
+                                        coverageAnalytics.summary?.avg_coverage_score !== undefined && (
+                                            <span className="px-2.5 py-1 rounded-full bg-blue-50 text-[#1A365D] border border-blue-200 font-semibold">
+                                                Avg Coverage: {coverageAnalytics.summary.avg_coverage_score}%
+                                            </span>
+                                        )}
+                                </div>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Process</th>
+                                            <th className="px-3 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Owner / Review</th>
+                                            <th className="px-3 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Risks</th>
+                                            <th className="px-3 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Residual</th>
+                                            <th className="px-3 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Controls</th>
+                                            <th className="px-3 py-3 text-right text-xs font-semibold text-gray-600 uppercase">KRIs</th>
+                                            <th className="px-3 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Issues / Overdue</th>
+                                            <th className="px-3 py-3 text-left text-xs font-semibold text-gray-600 uppercase">RCSA / Next Due</th>
+                                            <th className="px-3 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Score</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Blind Spots</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 bg-white">
+                                        {coverageAnalytics.matrix.map((row) => (
+                                            <tr key={row.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3">
+                                                    <Link href={row.url} className="font-medium text-[#1A365D] hover:underline">
+                                                        {row.code} — {row.name}
+                                                    </Link>
+                                                    <div className="text-xs text-gray-500">{row.business_unit_name}</div>
+                                                </td>
+                                                <td className="px-3 py-3 text-xs">
+                                                    <div className={row.has_owner ? 'text-gray-800' : 'text-amber-700 font-medium'}>
+                                                        {row.has_owner ? row.owner_name : 'Unassigned'}
+                                                    </div>
+                                                    <div className="text-[11px] text-gray-500">
+                                                        {row.is_reviewed ? `Reviewed ${row.last_review_date}` : 'Not reviewed'}
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 py-3 text-right tabular-nums">{row.risks_count}</td>
+                                                <td className="px-3 py-3 text-xs">
+                                                    {row.max_residual_rating ? (
+                                                        <div>
+                                                            <span className="font-medium text-gray-800">{row.max_residual_rating}</span>
+                                                            {row.avg_residual_score !== null && row.avg_residual_score !== undefined && (
+                                                                <span className="ml-1 text-[11px] text-gray-500">
+                                                                    (avg {row.avg_residual_score})
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-gray-400">—</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-3 text-right tabular-nums">{row.controls_count}</td>
+                                                <td className="px-3 py-3 text-right tabular-nums">
+                                                    {row.kris_count}
+                                                    {row.breaching_kris_count > 0 && (
+                                                        <span className="ml-1 text-xs text-red-600 font-semibold">
+                                                            ({row.breaching_kris_count} red)
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-3 text-right tabular-nums">
+                                                    <span>{row.open_issues_count}</span>
+                                                    {(row.overdue_actions_count ?? 0) > 0 && (
+                                                        <span className="ml-1 text-xs text-red-600 font-semibold">
+                                                            / {row.overdue_actions_count} overdue
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-3 text-xs">
+                                                    <div className={row.assessed_via_rcsa ? 'text-gray-800 capitalize' : 'text-gray-400'}>
+                                                        {row.assessed_via_rcsa
+                                                            ? String(row.latest_rcsa_status ?? 'assessed').replace(/_/g, ' ')
+                                                            : 'Not assessed'}
+                                                    </div>
+                                                    {row.next_assessment_due && (
+                                                        <div
+                                                            className={`text-[11px] ${
+                                                                row.next_assessment_overdue
+                                                                    ? 'text-red-600 font-semibold'
+                                                                    : 'text-gray-500'
+                                                            }`}
+                                                        >
+                                                            Due {row.next_assessment_due}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-3 text-right font-semibold tabular-nums">
+                                                    {row.coverage_score}%
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    {(row.blind_spots ?? []).length === 0 ? (
+                                                        <span className="text-xs text-[#2D7D46] font-medium">Covered</span>
+                                                    ) : (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {row.blind_spots.map((flag) => (
+                                                                <span
+                                                                    key={flag}
+                                                                    className="px-2 py-0.5 rounded text-[11px] font-medium bg-red-50 text-red-700 border border-red-200"
+                                                                >
+                                                                    {flag.replace(/_/g, ' ')}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
                 </>
             )}
         </AuthenticatedLayout>

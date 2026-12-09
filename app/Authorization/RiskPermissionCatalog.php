@@ -222,6 +222,26 @@ class RiskPermissionCatalog extends PermissionCatalog
                 'scenario.note' => 'Add an assumption, dissent, challenge or workshop minute to the scenario record.',
             ],
 
+            'Product & Project Risk Assessment' => [
+                'pra.request.view' => 'View Product & Project Risk Assessment requests within permitted scope.',
+                'pra.request.create' => 'Create and submit Product & Project Risk Assessment requests.',
+                'pra.request.update' => 'Edit draft Product & Project Risk Assessment requests.',
+                'pra.request.withdraw' => 'Withdraw submitted Product & Project Risk Assessment requests within the withdrawal window.',
+                'pra.queue.view' => 'View the PRA analyst intake queue.',
+                'pra.review.manage' => 'Review, augment, assign, and request clarification on PRA requests.',
+                'pra.workload.view' => 'View the PRA risk-team workload and SLA dashboard.',
+                'pra.ai.generate' => 'Trigger AI-assisted draft risk assessment generation for PRA requests.',
+                'pra.assessment.edit' => 'Edit AI-generated or analyst PRA draft assessments.',
+                'pra.assessment.finalise' => 'Finalise a PRA assessment report for approval routing.',
+                'pra.approval.act' => 'Approve, return for rework, or conditionally approve finalised PRA assessments.',
+                'pra.condition.manage' => 'Track and close pre-go-live PRA approval conditions.',
+                'pra.analytics.view' => 'View PRA analytics and governance reports within permitted department/enterprise scope.',
+                'pra.analytics.enterprise' => 'View enterprise-wide PRA analytics across all departments.',
+                'pra.analytics.analyst' => 'View the per-analyst PRA performance breakdown (throughput, turnaround, override and rejection rates). Withheld from analysts so there is no peer surveillance.',
+                'pra.register.link' => 'Create or link Enterprise Risk Register entries from High/Critical PRA assessments.',
+                'pra.admin' => 'Configure PRA intake form fields and auto-routing rules.',
+            ],
+
             'Reports' => [
                 'report.view' => 'See generated reports.',
                 'report.generate' => 'Generate a report.',
@@ -726,6 +746,13 @@ class RiskPermissionCatalog extends PermissionCatalog
             'scenario.view', 'scenario.create', 'scenario.update', 'scenario.design',
             'scenario.validate', 'scenario.sign_off', 'scenario.manage_actions', 'scenario.note',
 
+            // PRA (Phase 1 Intake + Phase 2 Analyst Review + Phase 3 AI Generation)
+            'pra.request.view', 'pra.request.create', 'pra.request.update',
+            'pra.request.withdraw', 'pra.queue.view', 'pra.review.manage',
+            'pra.workload.view', 'pra.ai.generate', 'pra.assessment.edit',
+            'pra.assessment.finalise', 'pra.approval.act', 'pra.condition.manage',
+            'pra.analytics.view', 'pra.analytics.enterprise', 'pra.analytics.analyst', 'pra.register.link', 'pra.admin',
+
             // TPRM: the risk function runs the programme day to day. Two
             // grants are deliberately NOT here — `tprm.waiver.approve` and
             // `tprm.finding.accept_risk` — because both are decisions to carry
@@ -781,6 +808,11 @@ class RiskPermissionCatalog extends PermissionCatalog
             'super-admin' => ['*'],
 
             'risk-manager' => $riskManager,
+
+            // ADR 0032 D1.6: the second PRA approval level is an organisational
+            // role, not a module one. It carries the risk manager's grants, which
+            // include every pra.* permission and the per-analyst analytics view.
+            'head-of-erm' => $riskManager,
 
             'risk-champion' => [
                 'kri.view',
@@ -846,6 +878,8 @@ class RiskPermissionCatalog extends PermissionCatalog
                 // what that makes visible first: a risk owner can open a scenario
                 // they cannot edit and record a dissent against it.
                 'scenario.view', 'scenario.note',
+                'pra.request.view', 'pra.request.create', 'pra.request.update', 'pra.request.withdraw',
+                'pra.analytics.view',
 
                 // Blueprint §13's Department BC Champion: owns the unit's BIA,
                 // plan and call tree, closes its readiness tasks, sees its own
@@ -893,6 +927,9 @@ class RiskPermissionCatalog extends PermissionCatalog
                 'rcsa_scope.all_units',
                 'analysis.view',
                 'ai.view',
+                'pra.request.view', 'pra.queue.view', 'pra.review.manage', 'pra.workload.view',
+                'pra.ai.generate', 'pra.assessment.edit', 'pra.assessment.finalise',
+                'pra.analytics.view', 'pra.analytics.enterprise', 'pra.register.link',
                 'control_test.view',
                 'campaign.view', 'campaign.respond',
                 'kri.acknowledge_breach',
@@ -909,6 +946,8 @@ class RiskPermissionCatalog extends PermissionCatalog
                 // independent challenge is a FLAG ON A SIGN-OFF ROW (§A1.6), not a
                 // reason to let the analyst sign the record they are challenging.
                 'scenario.view', 'scenario.note',
+                'pra.request.view', 'pra.request.create', 'pra.request.update', 'pra.request.withdraw',
+                'pra.analytics.view',
 
                 // Reads the continuity estate to build the board pack and
                 // evaluates exercises as an observer. Decides nothing.
@@ -1013,6 +1052,8 @@ class RiskPermissionCatalog extends PermissionCatalog
                 // the scenario record and can put a dissent on it; it does not design
                 // scenarios and does not sign them.
                 'scenario.view', 'scenario.note',
+                'pra.request.view', 'pra.request.create', 'pra.request.update', 'pra.request.withdraw',
+                'pra.analytics.view',
             ],
 
             'board-member' => [

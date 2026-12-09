@@ -7,15 +7,22 @@ use App\Grids\GridRegistry;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tprm\StoreThirdPartyRequest;
 use App\Http\Requests\Tprm\UpdateThirdPartyRequest;
+use App\Mail\Tprm\PortalInvitationMail;
+use App\Models\Organization;
 use App\Models\Tprm\Category;
+use App\Models\Tprm\PortalInvitation;
+use App\Models\Tprm\PortalUser;
 use App\Models\Tprm\ThirdParty;
 use App\Models\User;
 use App\Presenters\GridPresenter;
 use App\Services\Tprm\Evidence\CertificateRegister;
+use App\Services\Tprm\Portal\PortalAuthService;
 use App\Services\Tprm\ThirdPartyDeduplicator;
 use App\Services\Tprm\ThirdPartyService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 /**
@@ -127,6 +134,7 @@ class ThirdPartyController extends Controller
             'certificates' => fn () => $request->user()->can('tprm.evidence.view')
                 ? app(CertificateRegister::class)->for($thirdParty)
                 : null,
+            'portalAccess' => fn () => $this->portalAccessPayload($thirdParty),
             'can' => [
                 'edit' => $request->user()->can('update', $thirdParty),
                 'delete' => $request->user()->can('delete', $thirdParty),
@@ -159,6 +167,115 @@ class ThirdPartyController extends Controller
         return redirect()
             ->route('tprm.third-parties.show', $thirdParty)
             ->with('success', 'The register entry was updated.');
+    }
+
+    /**
+     * Invite a vendor contact to register for the Vendor Portal and email
+     * them the single-use registration link.
+     */
+    public function invitePortalUser(
+        Request $request,
+        ThirdParty $thirdParty,
+        PortalAuthService $portalAuth,
+    ) {
+        Gate::authorize('update', $thirdParty);
+
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:255'],
+            'role' => ['nullable', 'string', Rule::in(PortalInvitation::ROLES)],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $role = $validated['role'] ?? PortalInvitation::ROLE_RESPONDER;
+
+        $existingUser = PortalUser::query()
+            ->where('organization_id', $thirdParty->organization_id)
+            ->where('email', $email)
+            ->first();
+
+        if ($existingUser !== null) {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'email' => 'A portal account already exists for this email address. Share the client sign-in link instead.',
+                ]);
+        }
+
+        ['invitation' => $invitation, 'token' => $token] = $portalAuth->invite(
+            thirdParty: $thirdParty,
+            email: $email,
+            role: $role,
+            userId: $request->user()->id,
+        );
+
+        $client = Organization::query()->find($thirdParty->organization_id);
+        $acceptUrl = route('tprm-portal.invitation.show', ['token' => $token]);
+        $signInUrl = $client
+            ? route('tprm-portal.login', $client)
+            : route('tprm-portal.entry');
+
+        Mail::to($email)->send(new PortalInvitationMail(
+            invitation: $invitation,
+            acceptUrl: $acceptUrl,
+            signInUrl: $signInUrl,
+            clientName: $client?->name ?? config('app.name'),
+            vendorName: $thirdParty->legal_name,
+        ));
+
+        return back()->with('success', "Vendor portal invitation sent to {$email}.");
+    }
+
+    /**
+     * @return array{
+     *     users: list<array<string, mixed>>,
+     *     invitations: list<array<string, mixed>>,
+     *     invite_url: string,
+     *     sign_in_url: string|null,
+     *     roles: list<string>
+     * }
+     */
+    private function portalAccessPayload(ThirdParty $thirdParty): array
+    {
+        $client = Organization::query()->find($thirdParty->organization_id);
+
+        $users = PortalUser::query()
+            ->where('third_party_id', $thirdParty->getKey())
+            ->orderByDesc('id')
+            ->get(['id', 'name', 'email', 'status', 'mfa_method', 'accepted_at', 'last_login_at'])
+            ->map(fn (PortalUser $u) => [
+                'id' => $u->getKey(),
+                'name' => $u->name,
+                'email' => $u->email,
+                'status' => $u->status,
+                'mfa_method' => $u->mfa_method,
+                'accepted_at' => $u->accepted_at?->toDayDateTimeString(),
+                'last_login_at' => $u->last_login_at?->toDayDateTimeString(),
+            ])->values()->all();
+
+        $invitations = PortalInvitation::query()
+            ->where('third_party_id', $thirdParty->getKey())
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get(['id', 'email', 'role', 'expires_at', 'accepted_at', 'created_at'])
+            ->map(fn (PortalInvitation $inv) => [
+                'id' => $inv->getKey(),
+                'email' => $inv->email,
+                'role' => $inv->role,
+                'status' => $inv->accepted_at !== null
+                    ? 'accepted'
+                    : ($inv->expires_at !== null && $inv->expires_at->isPast() ? 'expired' : 'pending'),
+                'expires_at' => $inv->expires_at?->toDayDateTimeString(),
+                'accepted_at' => $inv->accepted_at?->toDayDateTimeString(),
+                'sent_at' => $inv->created_at?->toDayDateTimeString(),
+            ])->values()->all();
+
+        return [
+            'users' => $users,
+            'invitations' => $invitations,
+            'invite_url' => route('tprm.third-parties.portal-invitations.store', $thirdParty),
+            'sign_in_url' => $client ? route('tprm-portal.login', $client) : null,
+            'roles' => PortalInvitation::ROLES,
+        ];
     }
 
     /**

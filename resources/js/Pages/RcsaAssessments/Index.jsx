@@ -119,6 +119,14 @@ export default function Index({
                                         >
                                             {assessment.business_unit}
                                         </Link>
+                                        {assessment.process_name && (
+                                            <div className="mt-0.5 text-xs text-gray-500">
+                                                {assessment.process_code
+                                                    ? `${assessment.process_code} · `
+                                                    : ""}
+                                                {assessment.process_name}
+                                            </div>
+                                        )}
                                     </td>
                                     <td className="cell-muted">
                                         {assessment.lines_count}

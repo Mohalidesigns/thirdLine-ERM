@@ -56,25 +56,74 @@ function CriticalityBadge({ criticality }) {
  */
 export default function Show({
     process,
+    activities = [],
     subProcesses = [],
     entities = [],
     risks = [],
+    controls = [],
+    kris = [],
+    rcsaRisks = [],
+    rcsaAssessments = [],
+    issues = [],
+    riskEvents = [],
+    riskEventsSummary = { total: 0, loss_events: 0, near_misses: 0, incidents: 0, total_net_loss_minor: 0 },
+    owners = [],
+    versions = [],
     auditTrail = [],
+    recommendations = { suggestions: [], decisions: [], summary: { total: 0, pending: 0, accepted: 0, rejected: 0 }, governance_notice: '' },
     linkedCounts = { risks: 0, risks_hidden: 0, can_view_risks: false, entities: 0, entities_hidden: 0 },
     can = {},
 }) {
     const isSubProcess = Boolean(process.is_sub_process);
     const isActive = Boolean(process.is_active);
     const [toggling, setToggling] = useState(false);
+    const [startingRcsa, setStartingRcsa] = useState(false);
+    const [decidingKey, setDecidingKey] = useState(null);
 
     const tabs = [
         ...(!isSubProcess
             ? [{ key: 'sub_processes', label: `Sub-Processes (${subProcesses.length})` }]
             : []),
+        { key: 'activities', label: `Activities (${linkedCounts.activities ?? activities.length})` },
         { key: 'entities', label: `Linked Entities (${linkedCounts.entities ?? entities.length})` },
         { key: 'risks', label: `Linked Risks (${linkedCounts.risks ?? risks.length})` },
+        { key: 'controls', label: `Controls (${linkedCounts.controls ?? controls.length})` },
+        { key: 'kris', label: `KRIs (${linkedCounts.kris ?? kris.length})` },
+        { key: 'rcsa', label: `RCSA (${linkedCounts.rcsa_risks ?? rcsaRisks.length})` },
+        { key: 'issues', label: `Issues (${linkedCounts.issues ?? issues.length})` },
+        { key: 'events', label: `Risk Events (${linkedCounts.events ?? riskEvents.length})` },
+        { key: 'suggestions', label: `Risk Suggestions (${recommendations?.summary?.pending ?? 0})` },
+        { key: 'versions', label: `Versions (${versions.length})` },
         { key: 'audit', label: `Audit Trail (${auditTrail.length})` },
     ];
+
+    const handleDecideSuggestion = (suggestion, decision) => {
+        setDecidingKey(suggestion.suggestion_key);
+        router.post(
+            route('risk.processes.recommendations.decide', process.id),
+            {
+                decision,
+                source: suggestion.source,
+                suggestion_key: suggestion.suggestion_key,
+                title: suggestion.title,
+                target_id: suggestion.target_id,
+                payload: suggestion.payload,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setDecidingKey(null),
+            },
+        );
+    };
+
+    const handleStartRcsa = () => {
+        setStartingRcsa(true);
+        router.post(
+            route('risk.processes.rcsa.start', process.id),
+            {},
+            { onFinish: () => setStartingRcsa(false) },
+        );
+    };
 
     const [tab, setTab] = useState(tabs[0].key);
 
@@ -138,6 +187,17 @@ export default function Show({
                 breadcrumbs={breadcrumbs}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
+                        {can.startRcsa && (
+                            <button
+                                type="button"
+                                disabled={startingRcsa}
+                                onClick={handleStartRcsa}
+                                className="btn-secondary text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                            >
+                                <span className="material-symbols-outlined text-lg">fact_check</span>
+                                {startingRcsa ? 'Starting RCSA…' : 'Start RCSA'}
+                            </button>
+                        )}
                         {can.createSubProcess && addSubProcessUrl && (
                             <Link
                                 href={addSubProcessUrl}
@@ -259,8 +319,41 @@ export default function Show({
                     </div>
                 )}
 
+                {((process.key_systems?.length ?? 0) > 0 || (process.third_party_dependencies?.length ?? 0) > 0) && (
+                    <div className="pt-4 border-t border-gray-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {(process.key_systems?.length ?? 0) > 0 && (
+                            <div>
+                                <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                                    Key Systems &amp; Applications
+                                </h2>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {process.key_systems.map((sys) => (
+                                        <span key={sys} className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                            {sys}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {(process.third_party_dependencies?.length ?? 0) > 0 && (
+                            <div>
+                                <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                                    Third-Party Dependencies
+                                </h2>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {process.third_party_dependencies.map((tp) => (
+                                        <span key={tp} className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                                            {tp}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 <div className="text-xs text-gray-500 pt-3 border-t border-gray-100 flex flex-wrap justify-between gap-2">
-                    <span>Last updated: {formatDateTime(process.updated_at)}</span>
+                    <span>Version v{process.current_version ?? 1} · Last updated: {formatDateTime(process.updated_at)}</span>
                     <span>
                         ERM Criticality is qualitative; BCMS critical-service designation is managed
                         in Business Continuity.
@@ -630,6 +723,409 @@ export default function Show({
                                         ))}
                                     </tbody>
                                 </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: Activities */}
+                {tab === 'activities' && (
+                    <div id="panel-activities" role="tabpanel" aria-labelledby="tab-activities">
+                        {activities.length === 0 ? (
+                            <EmptyState
+                                icon="checklist"
+                                title="No activities defined"
+                                description="Break this process into sequential activities to map risks and controls at step level."
+                            />
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Code</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Activity</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Owner</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Systems</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {activities.map((a) => (
+                                            <tr key={a.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold text-[#1A365D]">{a.code}</td>
+                                                <td className="px-4 py-3 font-medium text-gray-900">{a.name}</td>
+                                                <td className="px-4 py-3 text-gray-700">{a.owner_name ?? '—'}</td>
+                                                <td className="px-4 py-3 text-gray-700">{a.systems_used ?? '—'}</td>
+                                                <td className="px-4 py-3"><StatusBadge status={a.status} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: Controls */}
+                {tab === 'controls' && (
+                    <div id="panel-controls" role="tabpanel" aria-labelledby="tab-controls">
+                        {controls.length === 0 ? (
+                            <EmptyState
+                                icon="verified_user"
+                                title="No controls mapped"
+                                description="Controls linked to this process will appear here."
+                            />
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Code</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Control</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Type</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Effectiveness</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {controls.map((c) => (
+                                            <tr key={c.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold">
+                                                    <Link href={c.url} className="text-[#1A365D] hover:underline">{c.control_code}</Link>
+                                                </td>
+                                                <td className="px-4 py-3 font-medium text-gray-900">{c.name}</td>
+                                                <td className="px-4 py-3 text-gray-700 capitalize">{c.control_type ?? '—'}</td>
+                                                <td className="px-4 py-3 text-gray-700 capitalize">{c.effectiveness_rating ?? '—'}</td>
+                                                <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: KRIs */}
+                {tab === 'kris' && (
+                    <div id="panel-kris" role="tabpanel" aria-labelledby="tab-kris">
+                        {kris.length === 0 ? (
+                            <EmptyState
+                                icon="monitoring"
+                                title="No KRIs mapped"
+                                description="Key Risk Indicators monitoring this process will appear here."
+                            />
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Code</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Indicator</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Current Value</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Owner</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {kris.map((k) => (
+                                            <tr key={k.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold">
+                                                    <Link href={k.url} className="text-[#1A365D] hover:underline">{k.kri_code}</Link>
+                                                </td>
+                                                <td className="px-4 py-3 font-medium text-gray-900">{k.name}</td>
+                                                <td className="px-4 py-3 text-gray-700 tabular-nums">{k.current_value ?? '—'}</td>
+                                                <td className="px-4 py-3 text-gray-700">{k.owner_name ?? '—'}</td>
+                                                <td className="px-4 py-3"><StatusBadge status={k.current_status} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: RCSA */}
+                {tab === 'rcsa' && (
+                    <div id="panel-rcsa" role="tabpanel" aria-labelledby="tab-rcsa">
+                        {rcsaAssessments.length > 0 && (
+                            <div className="mb-4 overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Cycle</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Assignee</th>
+                                            <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Lines</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {rcsaAssessments.map((a) => (
+                                            <tr key={a.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-medium">
+                                                    <Link href={a.url} className="text-[#1A365D] hover:underline">{a.cycle_name ?? `Assessment #${a.id}`}</Link>
+                                                </td>
+                                                <td className="px-4 py-3 text-gray-700">{a.assignee_name ?? '—'}</td>
+                                                <td className="px-4 py-3 text-right tabular-nums">{a.lines_count}</td>
+                                                <td className="px-4 py-3"><StatusBadge status={a.status} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                        {rcsaRisks.length === 0 && rcsaAssessments.length === 0 ? (
+                            <EmptyState
+                                icon="fact_check"
+                                title="No RCSA records"
+                                description="RCSA assessments and universe risks linked to this process will appear here."
+                            />
+                        ) : rcsaRisks.length > 0 ? (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Risk No</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Potential Risk</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Category</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {rcsaRisks.map((r) => (
+                                            <tr key={r.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold text-[#1A365D]">{r.risk_no}</td>
+                                                <td className="px-4 py-3 font-medium text-gray-900">{r.potential_risk}</td>
+                                                <td className="px-4 py-3 text-gray-700">{r.risk_category ?? '—'}</td>
+                                                <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : null}
+                    </div>
+                )}
+
+                {/* TAB: Issues */}
+                {tab === 'issues' && (
+                    <div id="panel-issues" role="tabpanel" aria-labelledby="tab-issues">
+                        {issues.length === 0 ? (
+                            <EmptyState
+                                icon="bug_report"
+                                title="No issues linked to this process"
+                                description="Issues raised against this process or its risks will appear here."
+                            />
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Reference</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Title</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Priority</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Owner</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {issues.map((i) => (
+                                            <tr key={i.id} className="hover:bg-gray-50">
+                                                <td className="px-4 py-3 font-mono text-xs font-semibold">
+                                                    <Link href={i.url} className="text-[#1A365D] hover:underline">{i.issue_reference}</Link>
+                                                </td>
+                                                <td className="px-4 py-3 font-medium text-gray-900">{i.title}</td>
+                                                <td className="px-4 py-3 text-gray-700 capitalize">{i.priority ?? '—'}</td>
+                                                <td className="px-4 py-3 text-gray-700">{i.owner_name ?? '—'}</td>
+                                                <td className="px-4 py-3"><StatusBadge status={i.status} /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: Unified Risk Events (Losses, Near Misses, Incidents) */}
+                {tab === 'events' && (
+                    <div id="panel-events" role="tabpanel" aria-labelledby="tab-events">
+                        {riskEvents.length === 0 ? (
+                            <EmptyState
+                                icon="warning"
+                                title="No risk events linked to this process"
+                                description="Operational loss events, near misses, and incidents linked to this process or its risks will appear here."
+                            />
+                        ) : (
+                            <div className="space-y-4">
+                                <div className="flex flex-wrap items-center gap-3 text-xs">
+                                    <span className="px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-200 font-medium">
+                                        Loss Events: {riskEventsSummary.loss_events ?? 0}
+                                    </span>
+                                    <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-medium">
+                                        Near Misses: {riskEventsSummary.near_misses ?? 0}
+                                    </span>
+                                    <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium">
+                                        Incidents: {riskEventsSummary.incidents ?? 0}
+                                    </span>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="min-w-full divide-y divide-gray-200 text-sm">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Type</th>
+                                                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Reference</th>
+                                                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Title</th>
+                                                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Severity</th>
+                                                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Occurred</th>
+                                                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {riskEvents.map((ev) => (
+                                                <tr key={`${ev.kind}-${ev.id}`} className="hover:bg-gray-50">
+                                                    <td className="px-4 py-3">
+                                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700 capitalize">
+                                                            {String(ev.kind ?? '').replace(/_/g, ' ')}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 font-mono text-xs font-semibold">
+                                                        <Link href={ev.url} className="text-[#1A365D] hover:underline">
+                                                            {ev.reference}
+                                                        </Link>
+                                                    </td>
+                                                    <td className="px-4 py-3 font-medium text-gray-900">
+                                                        <Link href={ev.url} className="hover:text-[#1A365D] hover:underline">
+                                                            {ev.title}
+                                                        </Link>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-gray-700 capitalize">{ev.severity ?? '—'}</td>
+                                                    <td className="px-4 py-3 text-gray-700 tabular-nums">{ev.occurred_on ?? '—'}</td>
+                                                    <td className="px-4 py-3">
+                                                        <StatusBadge status={ev.status} />
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: Version History */}
+                {tab === 'versions' && (
+                    <div id="panel-versions" role="tabpanel" aria-labelledby="tab-versions">
+                        {versions.length === 0 ? (
+                            <EmptyState
+                                icon="history"
+                                title="No version snapshots recorded yet"
+                                description="Updating this process's description, ownership, scope, or dependencies will automatically record an immutable version snapshot."
+                            />
+                        ) : (
+                            <div className="divide-y divide-gray-100">
+                                {versions.map((ver) => (
+                                    <div key={ver.id} className="py-3.5 flex flex-wrap items-start justify-between gap-3">
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="px-2 py-0.5 rounded text-xs font-semibold bg-[#1A365D]/10 text-[#1A365D]">
+                                                    v{ver.version_number}
+                                                </span>
+                                                <p className="text-sm font-semibold text-gray-900">
+                                                    {ver.change_summary || 'Process revision'}
+                                                </p>
+                                            </div>
+                                            {(ver.changed_fields?.length ?? 0) > 0 && (
+                                                <p className="text-xs text-gray-500 mt-1">
+                                                    Changed fields: {ver.changed_fields.join(', ')}
+                                                </p>
+                                            )}
+                                            <p className="text-xs text-gray-500 mt-0.5">
+                                                By {ver.author_name}
+                                            </p>
+                                        </div>
+                                        <span className="text-xs text-gray-500 tabular-nums">
+                                            {formatDateTime(ver.effective_from)}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB: Governed Risk Suggestions (Phase I) */}
+                {tab === 'suggestions' && (
+                    <div id="panel-suggestions" role="tabpanel" aria-labelledby="tab-suggestions" className="space-y-4">
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                            <span className="font-semibold">Human Review Required:</span>{' '}
+                            {recommendations?.governance_notice || 'Suggestions only — authorised users must review and accept before linking to this process.'}
+                        </div>
+
+                        {(recommendations?.suggestions ?? []).length === 0 ? (
+                            <EmptyState
+                                icon="sparkles"
+                                title="No additional risk suggestions"
+                                description="No unlinked Risk Library or Central Risk Register entries currently match this process description and activities."
+                            />
+                        ) : (
+                            <div className="divide-y divide-gray-100">
+                                {recommendations.suggestions.map((s) => (
+                                    <div key={s.suggestion_key} className="py-3.5 flex flex-wrap items-start justify-between gap-4">
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                    Suggestion
+                                                </span>
+                                                <span className="text-xs text-gray-500">{s.source_label}</span>
+                                                {s.category_name && (
+                                                    <span className="text-xs text-gray-500">· {s.category_name}</span>
+                                                )}
+                                                {s.status !== 'pending' && (
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                                        s.status === 'accepted'
+                                                            ? 'bg-green-50 text-green-700 border border-green-200'
+                                                            : 'bg-gray-100 text-gray-600 border border-gray-200'
+                                                    }`}>
+                                                        {s.status === 'accepted' ? 'Accepted' : 'Rejected'}
+                                                        {s.decided_by ? ` by ${s.decided_by}` : ''}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-sm font-semibold text-gray-900 mt-1">{s.title}</p>
+                                            {s.description && (
+                                                <p className="text-xs text-gray-600 mt-0.5">{s.description}</p>
+                                            )}
+                                            {Array.isArray(s.matched_terms) && s.matched_terms.length > 0 && (
+                                                <p className="text-[11px] text-gray-500 mt-1">
+                                                    Matched terms: {s.matched_terms.join(', ')}
+                                                </p>
+                                            )}
+                                        </div>
+                                        {can.update && s.status === 'pending' && (
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    disabled={decidingKey === s.suggestion_key}
+                                                    onClick={() => handleDecideSuggestion(s, 'accepted')}
+                                                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1A365D] text-white hover:bg-[#13294B] disabled:opacity-50"
+                                                >
+                                                    {s.target_id ? 'Accept & Link Risk' : 'Accept Suggestion'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={decidingKey === s.suggestion_key}
+                                                    onClick={() => handleDecideSuggestion(s, 'rejected')}
+                                                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 disabled:opacity-50"
+                                                >
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
                             </div>
                         )}
                     </div>

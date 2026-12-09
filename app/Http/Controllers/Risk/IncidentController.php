@@ -10,8 +10,11 @@ use App\Models\Control;
 use App\Models\Incident;
 use App\Models\IncidentAction;
 use App\Models\IncidentNotification;
+use App\Models\Issue;
+use App\Models\LossEvent;
 use App\Models\Risk;
 use App\Models\User;
+use App\Services\Events\RiskEventUnificationService;
 use App\Services\IncidentService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
@@ -101,7 +104,9 @@ class IncidentController extends Controller
 
         $incident->load([
             'owner:id,name', 'investigator:id,name', 'reporter:id,name', 'closer:id,name',
-            'businessUnit:id,name', 'process:id,name',
+            'businessUnit:id,name', 'process:id,code,name',
+            'linkedLossEvent:id,event_reference,title,current_status',
+            'linkedIssue:id,issue_reference,title,issue_status',
             'actions.owner:id,name', 'actions.verifier:id,name',
             'timeline.actor:id,name',
             'notifications.notifier:id,name',
@@ -126,6 +131,8 @@ class IncidentController extends Controller
                 'close' => $request->user()->can('close', $incident),
                 'reopen' => $request->user()->can('reopen', $incident),
                 'notify' => $request->user()->can('notify', $incident),
+                'promoteToLossEvent' => $request->user()->can('create', LossEvent::class),
+                'createIssue' => $request->user()->can('create', Issue::class),
             ],
         ]);
     }
@@ -327,5 +334,41 @@ class IncidentController extends Controller
         $linked = $this->incidents->linkControlFailures($incident, $validated['control_ids']);
 
         return back()->with('success', "{$linked} control failure(s) linked.");
+    }
+
+    /**
+     * Phase 5: Promote an Incident into a linked Operational Loss Event.
+     */
+    public function promoteToLossEvent(Request $request, Incident $incident, RiskEventUnificationService $unification): RedirectResponse
+    {
+        $this->authorize('view', $incident);
+        $this->authorize('create', LossEvent::class);
+
+        $lossEvent = $unification->promoteIncidentToLossEvent($incident, $request->user());
+
+        return redirect()
+            ->route('risk.loss-events.show', $lossEvent)
+            ->with('success', "Loss event {$lossEvent->event_reference} linked to incident {$incident->incident_ref}.");
+    }
+
+    /**
+     * Phase 5: Raise a unified Central Issue from an Operational Incident.
+     */
+    public function createIssue(Request $request, Incident $incident, RiskEventUnificationService $unification): RedirectResponse
+    {
+        $this->authorize('view', $incident);
+        $this->authorize('create', Issue::class);
+
+        $validated = $request->validate([
+            'title' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:4000'],
+            'priority' => ['nullable', 'in:LOW,MEDIUM,HIGH,CRITICAL'],
+        ]);
+
+        $issue = $unification->createIssueFromIncident($incident, $request->user(), $validated);
+
+        return redirect()
+            ->route('risk.issues.show', $issue)
+            ->with('success', "Issue {$issue->issue_reference} linked to incident {$incident->incident_ref}.");
     }
 }

@@ -136,4 +136,12 @@ return [
      */
     'scenario_modelling' => env('FEATURE_SCENARIO_MODELLING', false),
 
+    /*
+     * Product & Project Risk Assessment (PRA, ADR 0031).
+     *
+     * OFF BY DEFAULT UNTIL THE MODULE IS COMPLETE. A disabled surface 404s
+     * rather than 403s (EnsureFeatureEnabled).
+     */
+    'pra' => env('FEATURE_PRA', false),
+
 ];

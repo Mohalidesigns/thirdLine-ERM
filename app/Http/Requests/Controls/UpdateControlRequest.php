@@ -31,6 +31,8 @@ class UpdateControlRequest extends FormRequest
             'control_nature' => ['nullable', Rule::in(Control::NATURES)],
             'frequency' => ['nullable', Rule::in(Control::FREQUENCIES)],
             'owner_id' => ['required', Rule::exists('users', 'id')->where('organization_id', $orgId)],
+            'performer_id' => ['nullable', Rule::exists('users', 'id')->where('organization_id', $orgId)],
+            'reviewer_id' => ['nullable', Rule::exists('users', 'id')->where('organization_id', $orgId)],
             'business_unit_id' => ['nullable', Rule::exists('business_units', 'id')->where('organization_id', $orgId)],
             'effectiveness_rating' => ['nullable', Rule::in(Control::EFFECTIVENESS_RATINGS)],
             'status' => ['nullable', Rule::in(Control::STATUSES)],

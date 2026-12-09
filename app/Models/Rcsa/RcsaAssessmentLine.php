@@ -4,6 +4,7 @@ namespace App\Models\Rcsa;
 
 use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
+use App\Models\Risk;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -63,10 +64,25 @@ class RcsaAssessmentLine extends Model
      *
      * @var list<string>
      */
+    /**
+     * Separate Design & Operating effectiveness ratings (optional enhancement
+     * alongside the methodology's composite `control_effectiveness` label).
+     *
+     * @var list<string>
+     */
+    public const EFFECTIVENESS_RATINGS = [
+        'effective',
+        'partially_effective',
+        'ineffective',
+        'not_tested',
+    ];
+
     public const MATERIAL_FIELDS = [
         'inherent_likelihood',
         'inherent_impact',
         'control_effectiveness',
+        'design_effectiveness',
+        'operating_effectiveness',
         'residual_likelihood',
         'residual_impact',
         'treatment_override',
@@ -111,6 +127,7 @@ class RcsaAssessmentLine extends Model
         'organization_id',
         'assessment_id',
         'register_risk_id',
+        'risk_id',
         'business_unit_id',
         'process_id',
         'sub_process_id',
@@ -127,6 +144,8 @@ class RcsaAssessmentLine extends Model
         'inherent_likelihood',
         'inherent_impact',
         'control_effectiveness',
+        'design_effectiveness',
+        'operating_effectiveness',
         'inherent_score',
         'inherent_level',
         'ce_modifier',
@@ -146,6 +165,7 @@ class RcsaAssessmentLine extends Model
         'orm_status',
         'orm_reviewer_id',
         'orm_reviewed_at',
+        'synced_to_register_at',
         'prior_cycle_line_id',
         'methodology_id',
         'row_hash',
@@ -171,6 +191,7 @@ class RcsaAssessmentLine extends Model
         'sort_order' => 'integer',
         'assessed_at' => 'datetime',
         'orm_reviewed_at' => 'datetime',
+        'synced_to_register_at' => 'datetime',
         'lock_expires_at' => 'datetime',
         'locked_at' => 'datetime',
     ];
@@ -202,6 +223,12 @@ class RcsaAssessmentLine extends Model
         return $this->belongsTo(RcsaRegisterRisk::class, 'register_risk_id');
     }
 
+    /** @return BelongsTo<Risk, $this> */
+    public function centralRisk(): BelongsTo
+    {
+        return $this->belongsTo(Risk::class, 'risk_id');
+    }
+
     /** @return BelongsTo<self, $this> */
     public function priorLine(): BelongsTo
     {
@@ -230,6 +257,12 @@ class RcsaAssessmentLine extends Model
     public function actionPlans(): HasMany
     {
         return $this->hasMany(RcsaActionPlan::class, 'line_id');
+    }
+
+    /** @return HasMany<\App\Models\Issue, $this> */
+    public function issues(): HasMany
+    {
+        return $this->hasMany(\App\Models\Issue::class, 'rcsa_assessment_line_id');
     }
 
     /** @return HasMany<RcsaLineComment, $this> */

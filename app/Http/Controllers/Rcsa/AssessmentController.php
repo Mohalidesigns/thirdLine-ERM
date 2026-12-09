@@ -6,12 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Rcsa\BulkApplyAssessmentLinesRequest;
 use App\Http\Requests\Rcsa\StoreActionPlanRequest;
 use App\Http\Requests\Rcsa\UpdateAssessmentLineRequest;
+use App\Models\Issue;
 use App\Models\Rcsa\RcsaActionPlan;
 use App\Models\Rcsa\RcsaAssessment;
 use App\Models\Rcsa\RcsaAssessmentLine;
 use App\Models\Rcsa\RcsaMethodology;
 use App\Models\Rcsa\RcsaScaleItem;
+use App\Models\Risk;
+use App\Models\RiskCategory;
+use App\Services\Issues\IssueIntegrationService;
 use App\Services\Rcsa\RcsaAssessmentService;
+use App\Services\Rcsa\RcsaHistoryService;
+use App\Services\Rcsa\RcsaProcessInitiationService;
+use App\Services\Rcsa\RcsaRegisterSyncService;
 use App\Services\Rcsa\RcsaReviewService;
 use App\Services\Rcsa\RcsaSubmissionService;
 use App\Services\Rcsa\RcsaWorkflowService;
@@ -43,6 +50,8 @@ class AssessmentController extends Controller
         private readonly RcsaSubmissionService $submissions,
         private readonly RcsaWorkflowService $workflow,
         private readonly RcsaReviewService $reviews,
+        private readonly RcsaHistoryService $history,
+        private readonly RcsaProcessInitiationService $processInitiation,
     ) {}
 
     /**
@@ -53,7 +62,7 @@ class AssessmentController extends Controller
         Gate::authorize('viewAny', RcsaAssessment::class);
 
         $assessments = app(RcsaScope::class)->apply(RcsaAssessment::query(), $request->user())
-            ->with(['cycle:id,name,status,due_date', 'businessUnit:id,name'])
+            ->with(['cycle:id,name,status,due_date', 'businessUnit:id,name', 'process:id,code,name'])
             ->withCount('lines')
             ->when($request->filled('cycle'), fn ($q) => $q->where('cycle_id', $request->input('cycle')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
@@ -69,6 +78,8 @@ class AssessmentController extends Controller
             'cycle_status' => $assessment->getRelationValue('cycle')?->status,
             'due_date' => $assessment->getRelationValue('cycle')?->due_date?->toDateString(),
             'business_unit' => $assessment->getRelationValue('businessUnit')?->name,
+            'process_code' => $assessment->getRelationValue('process')?->code,
+            'process_name' => $assessment->getRelationValue('process')?->name,
             'status' => $assessment->status,
             'completion_pct' => $assessment->completion_pct,
             'lines_count' => $assessment->lines_count,
@@ -88,7 +99,14 @@ class AssessmentController extends Controller
     {
         Gate::authorize('view', $assessment);
 
-        $assessment->load(['cycle', 'businessUnit:id,name,code']);
+        $assessment->load([
+            'cycle',
+            'businessUnit:id,name,code',
+            'process.businessUnit:id,name,code',
+            'process.processGroup:id,name,code',
+            'process.owner:id,name',
+            'process.riskOwner:id,name',
+        ]);
 
         $methodology = RcsaMethodology::withoutGlobalScopes()
             ->with(['scaleItems', 'bands', 'impactCriteria'])
@@ -107,6 +125,32 @@ class AssessmentController extends Controller
             ->get();
 
         $outstanding = $this->cap($this->submissions->blockers($assessment, $request->user()->id));
+        $process = $assessment->getRelationValue('process');
+        $existingRiskIds = $lines->pluck('risk_id')->filter()->map(fn ($id) => (int) $id)->values()->all();
+
+        $availableRisks = $assessment->acceptsEdits()
+            ? Risk::query()
+                ->where('organization_id', $assessment->organization_id)
+                ->when($existingRiskIds !== [], fn ($q) => $q->whereNotIn('id', $existingRiskIds))
+                ->orderBy('title')
+                ->limit(150)
+                ->get(['id', 'risk_code', 'title', 'category_id'])
+                ->map(fn (Risk $r) => [
+                    'id' => $r->id,
+                    'risk_code' => $r->risk_code,
+                    'title' => $r->title,
+                ])
+                ->all()
+            : [];
+
+        $riskCategories = $assessment->acceptsEdits()
+            ? RiskCategory::query()
+                ->where('organization_id', $assessment->organization_id)
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->map(fn (RiskCategory $c) => ['id' => $c->id, 'name' => $c->name])
+                ->all()
+            : [];
 
         return Inertia::render('RcsaAssessments/Workspace', [
             'assessment' => [
@@ -114,6 +158,8 @@ class AssessmentController extends Controller
                 'status' => $assessment->status,
                 'completion_pct' => $assessment->completion_pct,
                 'business_unit' => $assessment->getRelationValue('businessUnit')?->name,
+                'business_process_id' => $assessment->business_process_id,
+                'process_name' => $process?->name,
                 'editable' => $assessment->acceptsEdits(),
                 // Why it is not editable, when it is not. "Read-only" with no
                 // reason beside it is the state people file a bug about.
@@ -162,12 +208,55 @@ class AssessmentController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->all(),
+            'processProfile' => $this->history->processProfile($process),
+            'movementSummary' => $this->history->movementSummary($assessment, $lines),
+            'processHistory' => $process !== null ? $this->history->processHistory($process, 8) : [],
+            'kriSignals' => app(\App\Services\Kri\KriGovernanceService::class)->signalsForRcsaAssessment($assessment),
+            'eventSignals' => app(\App\Services\Events\RiskEventUnificationService::class)->signalsForRcsaAssessment($assessment),
+            'availableRisks' => $availableRisks,
+            'riskCategories' => $riskCategories,
             'can' => [
                 'complete' => $request->user()->can('complete', $assessment),
                 'submit' => $request->user()->can('submit', $assessment),
                 'approve' => $request->user()->can('approve', $assessment),
             ],
         ]);
+    }
+
+    /**
+     * Phase C (Item 16) — Identify an existing Central Risk or create a new Risk
+     * directly inside an open RCSA assessment.
+     */
+    public function storeLine(Request $request, RcsaAssessment $assessment)
+    {
+        Gate::authorize('complete', $assessment);
+
+        $validated = $request->validate([
+            'mode' => ['nullable', 'in:existing,new'],
+            'risk_id' => ['required_without:title', 'nullable', 'integer', 'exists:risks,id'],
+            'title' => ['required_without:risk_id', 'nullable', 'string', 'min:3', 'max:255'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'category_id' => ['nullable', 'integer', 'exists:risk_categories,id'],
+            'inherent_likelihood' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'inherent_impact' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'existing_control' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $line = $this->processInitiation->addRiskToAssessment($assessment, $request->user(), $validated);
+        } catch (\RuntimeException $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->with('error', $e->getMessage());
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'line' => $this->toRow($line->load('priorLine', 'actionPlans.owner', 'comments.author')),
+            ], 201);
+        }
+
+        return back()->with('success', "Risk {$line->risk_no} added to this RCSA assessment.");
     }
 
     /**
@@ -230,6 +319,109 @@ class AssessmentController extends Controller
         $this->reviews->respond($line, $request->user(), $validated['body'], $validated['parent_id'] ?? null);
 
         return back()->with('success', 'Reply sent to the reviewer.');
+    }
+
+    /**
+     * Phase 2 — Promote an unlinked RCSA assessment line into the Central Risk Register.
+     */
+    public function promoteLineToRegister(
+        Request $request,
+        RcsaAssessment $assessment,
+        RcsaAssessmentLine $line,
+        RcsaRegisterSyncService $sync,
+    ) {
+        Gate::authorize('complete', $assessment);
+        abort_unless($line->assessment_id === $assessment->id, 404);
+
+        $risk = $sync->promoteLineToRegister(
+            line: $line,
+            actor: $request->user(),
+            categoryId: $request->filled('category_id') ? $request->integer('category_id') : null,
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'risk_id' => $risk->id,
+                'risk_code' => $risk->risk_code,
+                'line' => $this->toRow($line->fresh()),
+            ]);
+        }
+
+        return back()->with('success', "Linked to Central Risk Register ({$risk->risk_code}).");
+    }
+
+    /**
+     * Phase 3 — Create a Central Issue directly from an RCSA assessment line.
+     */
+    public function createIssueFromLine(
+        Request $request,
+        RcsaAssessment $assessment,
+        RcsaAssessmentLine $line,
+        IssueIntegrationService $integration,
+    ) {
+        Gate::authorize('view', $assessment);
+        Gate::authorize('create', Issue::class);
+        abort_unless($line->assessment_id === $assessment->id, 404);
+
+        $validated = $request->validate([
+            'title' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'priority' => ['nullable', 'in:'.implode(',', Issue::PRIORITIES)],
+            'issue_category' => ['nullable', 'string', 'max:100'],
+            'responsible_owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'remediation_due_date' => ['nullable', 'date'],
+            'control_id' => ['nullable', 'integer', 'exists:controls,id'],
+        ]);
+
+        $issue = $integration->createFromRcsaLine($line, $request->user(), $validated);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'issue_id' => $issue->id,
+                'issue_reference' => $issue->issue_reference,
+                'url' => route('risk.issues.show', $issue),
+            ], 201);
+        }
+
+        return redirect()->route('risk.issues.show', $issue)
+            ->with('success', "Issue {$issue->issue_reference} raised from RCSA finding.");
+    }
+
+    /**
+     * Phase 3 — Link an existing Central Issue to an RCSA assessment line.
+     */
+    public function linkIssueToLine(
+        Request $request,
+        RcsaAssessment $assessment,
+        RcsaAssessmentLine $line,
+        IssueIntegrationService $integration,
+    ) {
+        Gate::authorize('view', $assessment);
+        abort_unless($line->assessment_id === $assessment->id, 404);
+
+        $validated = $request->validate([
+            'issue_id' => ['required', 'integer', 'exists:issues,id'],
+        ]);
+
+        $issue = Issue::findOrFail($validated['issue_id']);
+        Gate::authorize('update', $issue);
+
+        try {
+            $integration->linkExistingIssueToRcsaLine($issue, $line, $request->user());
+        } catch (\RuntimeException $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->with('error', $e->getMessage());
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'issue_id' => $issue->id,
+                'issue_reference' => $issue->issue_reference,
+            ]);
+        }
+
+        return back()->with('success', "Linked issue {$issue->issue_reference} to this RCSA line.");
     }
 
     /* ------------------------------------------------------------------ */
@@ -499,6 +691,7 @@ class AssessmentController extends Controller
 
         return [
             'id' => $line->id,
+            'risk_id' => $line->risk_id,
             'version' => $line->version,
             'sort_order' => $line->sort_order,
 
@@ -518,6 +711,8 @@ class AssessmentController extends Controller
             'inherent_likelihood' => $line->inherent_likelihood,
             'inherent_impact' => $line->inherent_impact,
             'control_effectiveness' => $line->control_effectiveness,
+            'design_effectiveness' => $line->design_effectiveness,
+            'operating_effectiveness' => $line->operating_effectiveness,
             'residual_likelihood' => $line->residual_likelihood,
             'residual_impact' => $line->residual_impact,
 
@@ -535,6 +730,7 @@ class AssessmentController extends Controller
             'treatment_override_reason' => $line->treatment_override_reason,
             'assessment_rationale' => $line->assessment_rationale,
             'assessed_at' => $line->assessed_at?->toDateTimeString(),
+            'synced_to_register_at' => $line->synced_to_register_at?->toDateTimeString(),
             'is_scored' => $line->isScored(),
 
             /* --- The ORM's verdict on this row (§9.2) --------------------- */
@@ -575,6 +771,7 @@ class AssessmentController extends Controller
                 'residual_level' => $prior->residual_level,
                 'control_effectiveness' => $prior->control_effectiveness,
             ],
+            'movement' => $this->history->classifyLineMovement($line),
             'moved_materially' => $this->assessments->movedMaterially($line),
         ];
     }

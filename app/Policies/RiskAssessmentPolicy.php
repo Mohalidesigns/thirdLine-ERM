@@ -74,6 +74,10 @@ class RiskAssessmentPolicy
             return false;
         }
 
+        if ($assessment->assessor_id !== null && (int) $assessment->assessor_id === (int) $user->id) {
+            return false;
+        }
+
         if ((int) $assessment->reviewer_id === (int) $user->id) {
             return true;
         }

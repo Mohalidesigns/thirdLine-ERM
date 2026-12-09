@@ -83,6 +83,7 @@ class AssessmentController extends Controller
                     ])->values(),
             ],
             'can' => [
+                'issue' => $request->user()->can('tprm.assessment.issue'),
                 'review' => $request->user()->can('tprm.assessment.review'),
                 'validate' => $request->user()->can('tprm.assessment.validate'),
             ],
@@ -257,6 +258,7 @@ class AssessmentController extends Controller
             'ec' => $assessment->ec,
             'section_scores' => $assessment->section_scores,
             'domain_scores' => $assessment->domain_scores,
+            'send_url' => route('tprm.assessments.send', $assessment),
         ];
     }
 

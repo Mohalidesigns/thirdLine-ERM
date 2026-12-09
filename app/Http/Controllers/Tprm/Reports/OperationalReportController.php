@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
+use App\Support\Tprm\ReportFormats;
 use ThirdLine\Reporting\DocumentRenderer;
 
 /**
@@ -94,7 +95,7 @@ class OperationalReportController extends Controller
         $definition = $this->registry->find($report);
         $this->authorizeData($request, $definition);
 
-        $format = $renderer->normalise((string) $request->query('format', 'xlsx'));
+        $format = ReportFormats::resolve($renderer, (string) $request->query('format', 'xlsx'));
         $rows = $definition->rows();
         $provenance = $this->provenance($request, $definition, count($rows));
 

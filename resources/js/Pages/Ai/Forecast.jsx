@@ -129,7 +129,7 @@ function ForecastChart({ chart, height = 300 }) {
  * projection carries a RANGE with its basis stated rather than a confidence
  * percentage, which would assert distributional properties nobody has verified.
  */
-export default function Forecast({ chart, fit, projection, signals, watchlist, deteriorating, improving, inputs, asAt }) {
+export default function Forecast({ chart, fit, projection, signals, watchlist, deteriorating, improving, inputs, asAt, recurringPatterns = null }) {
     return (
         <AuthenticatedLayout title="Risk Forecast">
             <Head title="Risk Forecast" />
@@ -241,8 +241,13 @@ export default function Forecast({ chart, fit, projection, signals, watchlist, d
                             <dt className="text-xs text-gray-500">Treatment velocity</dt>
                             <dd className="text-xs font-medium">
                                 <Figure
-                                    value={signals.treatment_velocity}
-                                    formatted={signals.treatment_velocity}
+                                    value={signals?.treatment_velocity?.net_per_month ?? null}
+                                    formatted={
+                                        signals?.treatment_velocity?.net_per_month !== null &&
+                                        signals?.treatment_velocity?.net_per_month !== undefined
+                                            ? `${signals.treatment_velocity.net_per_month > 0 ? '+' : ''}${signals.treatment_velocity.net_per_month}/mo (${signals.treatment_velocity.currently_overdue ?? 0} overdue)`
+                                            : null
+                                    }
                                     absent={NOT_ASSESSED}
                                 />
                             </dd>
@@ -252,8 +257,8 @@ export default function Forecast({ chart, fit, projection, signals, watchlist, d
                             <dd className="text-xs font-medium">
                                 {/* Null, not zero, when nothing was measured. */}
                                 <Figure
-                                    value={signals.kri_breach_frequency}
-                                    formatted={signals.kri_breach_frequency}
+                                    value={signals?.kri_breach_frequency?.breach_rate_pct ?? null}
+                                    formatted={percent(signals?.kri_breach_frequency?.breach_rate_pct ?? null)}
                                     absent="Nothing measured"
                                 />
                             </dd>
@@ -262,8 +267,8 @@ export default function Forecast({ chart, fit, projection, signals, watchlist, d
                             <dt className="text-xs text-gray-500">Control test failure rate</dt>
                             <dd className="text-xs font-medium">
                                 <Figure
-                                    value={signals.control_test_failure_rate}
-                                    formatted={percent(signals.control_test_failure_rate)}
+                                    value={signals?.control_test_failure_rate?.failure_rate_pct ?? null}
+                                    formatted={percent(signals?.control_test_failure_rate?.failure_rate_pct ?? null)}
                                     absent="Nothing tested"
                                 />
                             </dd>
@@ -352,6 +357,52 @@ export default function Forecast({ chart, fit, projection, signals, watchlist, d
                     </section>
                 ))}
             </div>
+
+            {recurringPatterns && (
+                <section className="bg-white rounded-xl border border-gray-200 p-5 mt-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h2 className="text-sm font-semibold text-[#1A365D]">
+                                Recurring Risk Patterns (Trend Intelligence)
+                            </h2>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                                {recurringPatterns.governance_notice}
+                            </p>
+                        </div>
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            {recurringPatterns.summary?.total_patterns ?? 0} pattern(s) · Human Review
+                        </span>
+                    </div>
+                    {(recurringPatterns.patterns ?? []).length === 0 ? (
+                        <p className="text-xs text-gray-500">
+                            No recurring KRI breach, loss-event cluster, or category concentration patterns detected.
+                        </p>
+                    ) : (
+                        <div className="divide-y divide-gray-100">
+                            {recurringPatterns.patterns.map((p) => (
+                                <div key={p.pattern_key} className="py-3 flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                                p.severity === 'high'
+                                                    ? 'bg-red-50 text-red-700 border border-red-200'
+                                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                            }`}>
+                                                {p.severity === 'high' ? 'High Attention' : 'Medium'}
+                                            </span>
+                                            <span className="text-sm font-medium text-gray-900">{p.title}</span>
+                                        </div>
+                                        <p className="text-xs text-gray-600 mt-1">{p.explainability}</p>
+                                    </div>
+                                    <span className="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                        Suggestion
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
+            )}
         </AuthenticatedLayout>
     );
 }

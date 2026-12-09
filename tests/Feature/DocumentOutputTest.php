@@ -119,14 +119,15 @@ class DocumentOutputTest extends TestCase
     }
 
     #[Test]
-    public function excel_is_accepted_as_an_alias_but_html_and_pptx_are_refused(): void
+    public function excel_is_accepted_as_an_alias_html_and_pptx_are_refused_and_docx_is_produced(): void
     {
         $renderer = app(DocumentRenderer::class);
 
         $this->assertSame('xlsx', $renderer->normalise('excel'));
+        $this->assertSame('docx', $renderer->normalise('docx'));
 
         // Silently downgrading these to CSV is the defect being fixed.
-        foreach (['html', 'pptx', 'docx'] as $unsupported) {
+        foreach (['html', 'pptx'] as $unsupported) {
             try {
                 $renderer->normalise($unsupported);
                 $this->fail("Format [{$unsupported}] should be refused, not silently downgraded.");
@@ -134,6 +135,17 @@ class DocumentOutputTest extends TestCase
                 $this->assertStringContainsString('Unsupported document format', $e->getMessage());
             }
         }
+
+        // ADR 0032 D2.1: a surface that does not offer Word refuses it (422 upstream), it does not 500.
+        foreach ([['pdf', 'xlsx', 'csv']] as $offered) {
+            try {
+                $renderer->normalise('docx', $offered);
+                $this->fail('A surface that does not offer docx must refuse it.');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame('pdf', $renderer->normalise('pdf', ['pdf', 'xlsx', 'csv']));
     }
 
     #[Test]

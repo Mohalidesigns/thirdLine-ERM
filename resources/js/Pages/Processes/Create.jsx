@@ -29,8 +29,16 @@ export default function Create({ context = {}, options = {} }) {
         apqc_code: '',
         name: '',
         description: '',
+        objectives: '',
+        regulatory_relevance: '',
         owner_id: '',
+        risk_owner_id: '',
         criticality: '',
+        frequency: '',
+        status: 'active',
+        effective_date: '',
+        last_review_date: '',
+        next_review_date: '',
         is_active: true,
     });
 

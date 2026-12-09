@@ -135,6 +135,15 @@ export default function Index({ logs = { data: [], links: [] }, filters = {}, op
                     { label: 'Administration', href: route('admin.settings') },
                     { label: 'Activity Log' },
                 ]}
+                actions={(
+                    <a
+                        href={route('admin.activity-log.export.csv', Object.fromEntries(Object.entries(local).filter(([, v]) => !!v)))}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    >
+                        <span className="material-symbols-outlined text-sm">download</span>
+                        Export CSV
+                    </a>
+                )}
             />
 
             {/* Filters */}

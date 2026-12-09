@@ -387,7 +387,7 @@ class CbnRegisterTest extends TestCase
 
         $this->actingAs($this->user)
             ->get(route('tprm.reports.cbn-register.export', ['format' => 'pptx']))
-            ->assertStatus(500);
+            ->assertStatus(422);
     }
 
     /* ------------------------------------------------------------------ */

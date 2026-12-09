@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AppLayout';
 import InputError from '@thirdline/ui/Components/InputError';
 import KpiCard from '@thirdline/ui/Components/KpiCard';
@@ -234,9 +234,450 @@ function Explanation({ reading }) {
     );
 }
 
+/** Phase 4: Inline append-only reading correction panel. */
+function CorrectReadingPanel({ kri, reading, onClose }) {
+    const { data, setData, post, processing, errors } = useForm({
+        value: reading.value ?? '',
+        correction_reason: '',
+        notes: '',
+    });
+
+    const submit = (e) => {
+        e.preventDefault();
+        post(route('risk.kri.readings.correct', [kri.id, reading.id]), {
+            preserveScroll: true,
+            onSuccess: onClose,
+        });
+    };
+
+    return (
+        <form onSubmit={submit} className="p-4 bg-amber-50 border-t border-amber-200 space-y-3">
+            <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-amber-900">
+                    Supersede reading for {reading.period} (current: {withUnit(reading.value, kri.unit)})
+                </p>
+                <button type="button" onClick={onClose} className="text-xs text-gray-500 hover:text-gray-700">Cancel</button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Corrected Value *</label>
+                    <input
+                        type="number"
+                        step="0.0001"
+                        required
+                        value={data.value}
+                        onChange={(e) => setData('value', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs"
+                    />
+                    <InputError message={errors.value} className="mt-1" />
+                </div>
+                <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Correction Reason (immutable audit log) *</label>
+                    <input
+                        type="text"
+                        required
+                        minLength={5}
+                        placeholder="Why is this historical reading being superseded?"
+                        value={data.correction_reason}
+                        onChange={(e) => setData('correction_reason', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs"
+                    />
+                    <InputError message={errors.correction_reason} className="mt-1" />
+                </div>
+            </div>
+            <div className="flex justify-end gap-2">
+                <button type="button" onClick={onClose} className="btn-secondary text-xs">Cancel</button>
+                <button type="submit" disabled={processing} className="btn-primary text-xs">
+                    {processing ? 'Saving…' : 'Record Superseding Correction'}
+                </button>
+            </div>
+        </form>
+    );
+}
+
+/** Phase 4: Governed threshold change requests with Maker-Checker SoD. */
+function ThresholdGovernanceCard({ kri, thresholdChanges = [], canUpdate }) {
+    const [requesting, setRequesting] = useState(false);
+    const { data, setData, post, processing, errors, reset } = useForm({
+        green_threshold: kri.greenThreshold ?? '',
+        red_threshold: kri.redThreshold ?? '',
+        change_reason: '',
+    });
+
+    const submitRequest = (e) => {
+        e.preventDefault();
+        post(route('risk.kri.threshold-changes.store', kri.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                reset('change_reason');
+                setRequesting(false);
+            },
+        });
+    };
+
+    const decide = (changeId, decision) => {
+        router.post(
+            route('risk.kri.threshold-changes.decide', [kri.id, changeId]),
+            { decision },
+            { preserveScroll: true },
+        );
+    };
+
+    const statusBadge = {
+        pending: 'bg-amber-100 text-amber-800',
+        approved: 'bg-green-100 text-green-700',
+        rejected: 'bg-red-100 text-red-700',
+    };
+
+    return (
+        <Card
+            title="Threshold Governance (Maker-Checker)"
+            actions={canUpdate && !requesting && (
+                <button type="button" onClick={() => setRequesting(true)} className="text-xs font-medium text-[#1A365D] hover:underline">
+                    + Request Change
+                </button>
+            )}
+        >
+            {requesting && (
+                <form onSubmit={submitRequest} className="mb-4 p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Proposed Green Boundary</label>
+                            <input type="number" step="0.0001" value={data.green_threshold} onChange={(e) => setData('green_threshold', e.target.value)} className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs" />
+                            <InputError message={errors.green_threshold} className="mt-1" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Proposed Red Boundary *</label>
+                            <input type="number" step="0.0001" required value={data.red_threshold} onChange={(e) => setData('red_threshold', e.target.value)} className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs" />
+                            <InputError message={errors.red_threshold} className="mt-1" />
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-medium text-gray-700 mb-1">Change Justification *</label>
+                        <input type="text" required minLength={5} placeholder="Board risk appetite revision, calibration..." value={data.change_reason} onChange={(e) => setData('change_reason', e.target.value)} className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-xs" />
+                        <InputError message={errors.change_reason} className="mt-1" />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setRequesting(false)} className="btn-secondary text-xs">Cancel</button>
+                        <button type="submit" disabled={processing} className="btn-primary text-xs">{processing ? 'Submitting…' : 'Submit for Approval'}</button>
+                    </div>
+                </form>
+            )}
+
+            {thresholdChanges.length === 0 ? (
+                <p className="text-xs text-gray-400">No threshold change requests recorded.</p>
+            ) : (
+                <div className="space-y-3">
+                    {thresholdChanges.map((req) => (
+                        <div key={req.id} className="p-3 rounded-lg border border-gray-200 text-xs space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-gray-800">
+                                    Green: {req.oldGreen ?? '—'} → {req.newGreen ?? '—'} · Red: {req.oldRed ?? '—'} → {req.newRed ?? '—'}
+                                </span>
+                                <span className={`badge ${statusBadge[req.status] ?? 'bg-gray-100 text-gray-600'}`}>{titleCase(req.status)}</span>
+                            </div>
+                            <p className="text-gray-600">{req.reason}</p>
+                            <div className="flex items-center justify-between text-gray-500 pt-1">
+                                <span>
+                                    Requested by {req.requestedBy ?? '—'} ({req.requestedAt})
+                                    {req.decidedBy && ` · Decided by ${req.decidedBy} (${req.decidedAt})`}
+                                </span>
+                                {req.canDecide && (
+                                    <div className="flex gap-2">
+                                        <button type="button" onClick={() => decide(req.id, 'approved')} className="px-2 py-1 rounded bg-green-600 text-white hover:bg-green-700 font-medium">Approve</button>
+                                        <button type="button" onClick={() => decide(req.id, 'rejected')} className="px-2 py-1 rounded bg-red-600 text-white hover:bg-red-700 font-medium">Reject</button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </Card>
+    );
+}
+
+/** Phase 4 / Phase F: Canonical Risk, Process & Control M:N mapping card. */
+function LinkedProcessesControlsCard({
+    kri,
+    linkedRisks = [],
+    linkedProcesses = [],
+    linkedControls = [],
+    riskOptions = [],
+    processOptions = [],
+    controlOptions = [],
+    canUpdate,
+}) {
+    const [editing, setEditing] = useState(false);
+    const { data, setData, put, processing } = useForm({
+        risk_ids: linkedRisks.map((r) => r.id),
+        process_ids: linkedProcesses.map((p) => p.id),
+        control_ids: linkedControls.map((c) => c.id),
+    });
+
+    const toggleId = (field, id) => {
+        const current = data[field];
+        setData(field, current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
+    };
+
+    const submit = (e) => {
+        e.preventDefault();
+        put(route('risk.kri.mappings.sync', kri.id), {
+            preserveScroll: true,
+            onSuccess: () => setEditing(false),
+        });
+    };
+
+    return (
+        <Card
+            title="Risks, Processes & Controls"
+            actions={canUpdate && !editing && (
+                <button type="button" onClick={() => setEditing(true)} className="text-xs font-medium text-[#1A365D] hover:underline">Manage</button>
+            )}
+        >
+            {editing ? (
+                <form onSubmit={submit} className="space-y-3 text-xs">
+                    <div>
+                        <p className="font-medium text-gray-700 mb-1">Risks</p>
+                        <div className="max-h-32 overflow-y-auto border border-gray-200 rounded p-2 space-y-1">
+                            {riskOptions.map((r) => (
+                                <label key={r.id} className="flex items-center gap-2">
+                                    <input type="checkbox" checked={data.risk_ids.includes(r.id)} onChange={() => toggleId('risk_ids', r.id)} />
+                                    <span>{r.code} — {r.title}</span>
+                                </label>
+                            ))}
+                            {riskOptions.length === 0 && <span className="text-gray-400">No risks available.</span>}
+                        </div>
+                    </div>
+                    <div>
+                        <p className="font-medium text-gray-700 mb-1">Business Processes</p>
+                        <div className="max-h-32 overflow-y-auto border border-gray-200 rounded p-2 space-y-1">
+                            {processOptions.map((p) => (
+                                <label key={p.id} className="flex items-center gap-2">
+                                    <input type="checkbox" checked={data.process_ids.includes(p.id)} onChange={() => toggleId('process_ids', p.id)} />
+                                    <span>{p.code} — {p.name}</span>
+                                </label>
+                            ))}
+                            {processOptions.length === 0 && <span className="text-gray-400">No processes available.</span>}
+                        </div>
+                    </div>
+                    <div>
+                        <p className="font-medium text-gray-700 mb-1">Controls</p>
+                        <div className="max-h-32 overflow-y-auto border border-gray-200 rounded p-2 space-y-1">
+                            {controlOptions.map((c) => (
+                                <label key={c.id} className="flex items-center gap-2">
+                                    <input type="checkbox" checked={data.control_ids.includes(c.id)} onChange={() => toggleId('control_ids', c.id)} />
+                                    <span>{c.code} — {c.name}</span>
+                                </label>
+                            ))}
+                            {controlOptions.length === 0 && <span className="text-gray-400">No controls available.</span>}
+                        </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setEditing(false)} className="btn-secondary text-xs">Cancel</button>
+                        <button type="submit" disabled={processing} className="btn-primary text-xs">{processing ? 'Saving…' : 'Save Mappings'}</button>
+                    </div>
+                </form>
+            ) : (
+                <div className="space-y-3 text-xs">
+                    <div>
+                        <p className="font-medium text-gray-500 mb-1">Mapped Risks</p>
+                        {linkedRisks.length === 0 ? (
+                            <p className="text-gray-400">No additional risks linked</p>
+                        ) : (
+                            <ul className="space-y-1">
+                                {linkedRisks.map((r) => (
+                                    <li key={r.id}>
+                                        <Link href={r.url} className="text-[#1A365D] hover:underline font-medium">{r.code}</Link> · {r.title}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    <div>
+                        <p className="font-medium text-gray-500 mb-1">Processes</p>
+                        {linkedProcesses.length === 0 ? (
+                            <p className="text-gray-400">No processes linked</p>
+                        ) : (
+                            <ul className="space-y-1">
+                                {linkedProcesses.map((p) => (
+                                    <li key={p.id}>
+                                        <Link href={p.url} className="text-[#1A365D] hover:underline font-medium">{p.code}</Link> · {p.name}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                    <div>
+                        <p className="font-medium text-gray-500 mb-1">Controls</p>
+                        {linkedControls.length === 0 ? (
+                            <p className="text-gray-400">No controls linked</p>
+                        ) : (
+                            <ul className="space-y-1">
+                                {linkedControls.map((c) => (
+                                    <li key={c.id}><span className="font-mono text-gray-700">{c.code}</span> · {c.name}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                </div>
+            )}
+        </Card>
+    );
+}
+
+/** Phase F: Inline Breach Investigation Disposition, Link Existing Issue & Trigger RCSA Reassessment panel. */
+function BreachActionPanel({ breach, openIssueOptions = [], openRcsaCycles = [], breachDispositions = [], onClose }) {
+    const [tab, setTab] = useState('disposition');
+    const [disposition, setDisposition] = useState(breach.disposition || 'under_investigation');
+    const [issueId, setIssueId] = useState(openIssueOptions[0]?.id ? String(openIssueOptions[0].id) : '');
+    const [cycleId, setCycleId] = useState(openRcsaCycles[0]?.id ? String(openRcsaCycles[0].id) : '');
+    const [notes, setNotes] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const submit = (e) => {
+        e.preventDefault();
+        setBusy(true);
+
+        if (tab === 'disposition') {
+            router.post(
+                route('risk.kri.breaches.disposition', breach.id),
+                { disposition, notes: notes || null },
+                { preserveScroll: true, onSuccess: onClose, onFinish: () => setBusy(false) },
+            );
+        } else if (tab === 'link-issue') {
+            router.post(
+                route('risk.kri.breaches.link-issue', breach.id),
+                { issue_id: Number(issueId), notes: notes || null },
+                { preserveScroll: true, onSuccess: onClose, onFinish: () => setBusy(false) },
+            );
+        } else {
+            router.post(
+                route('risk.kri.breaches.trigger-reassessment', breach.id),
+                { reason: notes || null, rcsa_cycle_id: cycleId ? Number(cycleId) : null },
+                { preserveScroll: true, onSuccess: onClose, onFinish: () => setBusy(false) },
+            );
+        }
+    };
+
+    return (
+        <form onSubmit={submit} className="bg-slate-50 border-t border-slate-200 p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setTab('disposition')} className={`px-2.5 py-1 rounded font-medium ${tab === 'disposition' ? 'bg-[#1A365D] text-white' : 'bg-white border border-gray-200 text-gray-700'}`}>
+                    Record Disposition
+                </button>
+                <button type="button" onClick={() => setTab('link-issue')} className={`px-2.5 py-1 rounded font-medium ${tab === 'link-issue' ? 'bg-[#1A365D] text-white' : 'bg-white border border-gray-200 text-gray-700'}`}>
+                    Link Existing Issue
+                </button>
+                <button type="button" onClick={() => setTab('reassessment')} className={`px-2.5 py-1 rounded font-medium ${tab === 'reassessment' ? 'bg-[#1A365D] text-white' : 'bg-white border border-gray-200 text-gray-700'}`}>
+                    Trigger RCSA Reassessment
+                </button>
+            </div>
+
+            {tab === 'disposition' && (
+                <div>
+                    <label className="block font-medium text-gray-600 mb-1">Investigation Disposition</label>
+                    <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="w-full px-2.5 py-1.5 border border-gray-300 rounded bg-white">
+                        {breachDispositions.map((d) => (
+                            <option key={d} value={d}>{titleCase(d)}</option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
+            {tab === 'link-issue' && (
+                <div>
+                    <label className="block font-medium text-gray-600 mb-1">Existing Open Issue</label>
+                    {openIssueOptions.length === 0 ? (
+                        <p className="text-gray-500">No open issues available to link.</p>
+                    ) : (
+                        <select value={issueId} onChange={(e) => setIssueId(e.target.value)} required className="w-full px-2.5 py-1.5 border border-gray-300 rounded bg-white">
+                            {openIssueOptions.map((i) => (
+                                <option key={i.id} value={i.id}>{i.reference} — {i.title}</option>
+                            ))}
+                        </select>
+                    )}
+                </div>
+            )}
+
+            {tab === 'reassessment' && (
+                <div className="space-y-2">
+                    <p className="text-gray-600">
+                        Flags linked risk(s) for review and initiates/opens a process-scoped RCSA reassessment when a process is mapped.
+                    </p>
+                    {openRcsaCycles.length > 0 && (
+                        <div>
+                            <label className="block font-medium text-gray-600 mb-1">Target RCSA Cycle (optional)</label>
+                            <select value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="w-full px-2.5 py-1.5 border border-gray-300 rounded bg-white">
+                                <option value="">Auto-select open cycle</option>
+                                {openRcsaCycles.map((c) => (
+                                    <option key={c.id} value={c.id}>{c.name} ({c.status})</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            <div>
+                <label className="block font-medium text-gray-600 mb-1">Notes / Rationale</label>
+                <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Document investigation findings or rationale..."
+                    className="w-full px-2.5 py-1.5 border border-gray-300 rounded bg-white"
+                />
+            </div>
+
+            <div className="flex justify-end gap-2">
+                <button type="button" onClick={onClose} className="btn-secondary text-xs">Cancel</button>
+                <button
+                    type="submit"
+                    disabled={busy || (tab === 'link-issue' && !issueId)}
+                    className="btn-primary text-xs disabled:opacity-50"
+                >
+                    {busy ? 'Saving…' : 'Confirm'}
+                </button>
+            </div>
+        </form>
+    );
+}
+
 /** Migration Phase 4.1: risk/kri/show.blade.php. */
-export default function Show({ kri, history = {}, readings = {}, breaches = [], can = {}, bandRule = null, openKriIssue = null, ownerOptions = [], redBandDefaults = {} }) {
+export default function Show({
+    kri,
+    history = {},
+    readings = {},
+    readingRevisions = [],
+    thresholdChanges = [],
+    linkedRisks = [],
+    linkedProcesses = [],
+    linkedControls = [],
+    riskOptions = [],
+    processOptions = [],
+    controlOptions = [],
+    openIssueOptions = [],
+    openRcsaCycles = [],
+    breachDispositions = [],
+    breaches = [],
+    can = {},
+    bandRule = null,
+    openKriIssue = null,
+    ownerOptions = [],
+    redBandDefaults = {},
+}) {
     const [recording, setRecording] = useState(false);
+    const [correctingId, setCorrectingId] = useState(null);
+    const [activeBreachId, setActiveBreachId] = useState(null);
+
+    const handleApprovalDecision = (decision) => {
+        router.post(route('risk.kri.approval.decide', kri.id), { decision }, { preserveScroll: true });
+    };
+
+    const handleValidateRevision = (revId, decision) => {
+        router.post(route('risk.kri.revisions.validate', [kri.id, revId]), { decision }, { preserveScroll: true });
+    };
 
     const points = (history.points ?? []).map((point) => ({ month: point.period, value: point.value ?? 0 }));
     const hasReadings = (history.points ?? []).some((point) => point.value !== null);
@@ -264,6 +705,24 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                     </>
                 }
             />
+
+            {kri.approvalStatus === 'pending' && (
+                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-amber-900">
+                        <span className="font-semibold">Pending KRI Approval:</span> This KRI definition awaits independent Maker-Checker review.
+                    </div>
+                    {can.approveDefinition && (
+                        <div className="flex items-center gap-2">
+                            <button type="button" onClick={() => handleApprovalDecision('approved')} className="btn-primary text-xs">
+                                Approve KRI
+                            </button>
+                            <button type="button" onClick={() => handleApprovalDecision('rejected')} className="btn-secondary text-xs">
+                                Reject
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {recording && <RecordMeasurement kri={kri} bandRule={bandRule} openKriIssue={openKriIssue} ownerOptions={ownerOptions} redBandDefaults={redBandDefaults} onClose={() => setRecording(false)} />}
 
@@ -324,17 +783,22 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                         <div className="overflow-x-auto">
                             <table className="data-table">
                                 <thead>
-                                    <tr><th>Period</th><th>Value</th><th>Band</th><th>Entered By</th><th>Recorded</th></tr>
+                                    <tr><th>Period</th><th>Value</th><th>Band</th><th>Entered By</th><th>Recorded</th>{can.recordMeasurement && <th></th>}</tr>
                                 </thead>
                                 <tbody>
                                     {(readings.data ?? []).length === 0 && (
-                                        <tr><td colSpan={5} className="text-center py-8 text-gray-400">No readings recorded yet.</td></tr>
+                                        <tr><td colSpan={can.recordMeasurement ? 6 : 5} className="text-center py-8 text-gray-400">No readings recorded yet.</td></tr>
                                     )}
                                     {(readings.data ?? []).map((reading) => (
                                         <Fragment key={reading.id}>
                                         <tr>
                                             <td className="text-xs font-medium">{reading.period ?? '—'}</td>
-                                            <td className="text-sm">{withUnit(reading.value, kri.unit)}</td>
+                                            <td className="text-sm">
+                                                {withUnit(reading.value, kri.unit)}
+                                                {reading.source === 'correction' && (
+                                                    <span className="ml-1.5 badge bg-amber-100 text-amber-800 text-[10px]">Corrected</span>
+                                                )}
+                                            </td>
                                             <td>
                                                 {reading.band
                                                     ? <span className={`badge ${BAND[reading.band] ?? 'bg-gray-100 text-gray-600'}`}>{titleCase(reading.band)}</span>
@@ -342,10 +806,28 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                                             </td>
                                             <td className="text-xs">{reading.enteredBy ?? '—'}</td>
                                             <td className="text-xs text-gray-500">{reading.recordedAt ?? '—'}</td>
+                                            {can.recordMeasurement && (
+                                                <td className="text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setCorrectingId(correctingId === reading.id ? null : reading.id)}
+                                                        className="text-xs text-[#1A365D] hover:underline font-medium"
+                                                    >
+                                                        Correct
+                                                    </button>
+                                                </td>
+                                            )}
                                         </tr>
+                                        {correctingId === reading.id && (
+                                            <tr>
+                                                <td colSpan={6} className="p-0">
+                                                    <CorrectReadingPanel kri={kri} reading={reading} onClose={() => setCorrectingId(null)} />
+                                                </td>
+                                            </tr>
+                                        )}
                                         {reading.band === 'red' && (
                                             <tr>
-                                                <td colSpan={5} className="bg-red-50 text-xs text-gray-800">
+                                                <td colSpan={can.recordMeasurement ? 6 : 5} className="bg-red-50 text-xs text-gray-800">
                                                     <Explanation reading={reading} />
                                                 </td>
                                             </tr>
@@ -358,6 +840,57 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                         <Pagination links={readings.links} meta={readings.meta} />
                     </div>
 
+                    {readingRevisions.length > 0 && (
+                        <Card title="Immutable Reading Revision Ledger">
+                            <div className="overflow-x-auto">
+                                <table className="data-table">
+                                    <thead>
+                                        <tr><th>Period</th><th>Rev</th><th>Value</th><th>State</th><th>Validation</th><th>Reason</th><th>Recorded By</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {readingRevisions.map((rev) => (
+                                            <tr key={rev.id} className={rev.isSuperseded ? 'opacity-60' : ''}>
+                                                <td className="text-xs font-medium">{rev.period ?? '—'}</td>
+                                                <td className="text-xs font-mono">v{rev.revisionNumber}</td>
+                                                <td className="text-xs">{withUnit(rev.value, kri.unit)}</td>
+                                                <td>
+                                                    <span className={`badge ${rev.isSuperseded ? 'bg-gray-100 text-gray-600' : 'bg-green-100 text-green-700'}`}>
+                                                        {rev.isSuperseded ? 'Superseded' : 'Active'}
+                                                    </span>
+                                                </td>
+                                                <td className="text-xs">
+                                                    <span className={`badge ${
+                                                        rev.validationStatus === 'validated'
+                                                            ? 'bg-emerald-100 text-emerald-700'
+                                                            : rev.validationStatus === 'rejected'
+                                                                ? 'bg-red-100 text-red-700'
+                                                                : 'bg-amber-100 text-amber-700'
+                                                    }`}>
+                                                        {titleCase(rev.validationStatus)}
+                                                    </span>
+                                                    {rev.canValidate && (
+                                                        <span className="ml-2 inline-flex gap-1.5">
+                                                            <button type="button" onClick={() => handleValidateRevision(rev.id, 'validated')} className="text-emerald-700 hover:underline font-medium">
+                                                                Validate
+                                                            </button>
+                                                            <button type="button" onClick={() => handleValidateRevision(rev.id, 'rejected')} className="text-red-700 hover:underline font-medium">
+                                                                Reject
+                                                            </button>
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="text-xs text-gray-600">{rev.correctionReason ?? 'Initial reading'}</td>
+                                                <td className="text-xs text-gray-500">{rev.enteredBy ?? '—'} · {rev.recordedAt ?? '—'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </Card>
+                    )}
+
+                    <ThresholdGovernanceCard kri={kri} thresholdChanges={thresholdChanges} canUpdate={can.update} />
+
                     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
                             <h3 className="text-sm font-semibold text-[#1A365D]">Breaches</h3>
@@ -366,20 +899,65 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                         <div className="overflow-x-auto">
                             <table className="data-table">
                                 <thead>
-                                    <tr><th>Period</th><th>Crossing</th><th>Status</th><th>Breached</th><th>Acknowledged By</th></tr>
+                                    <tr><th>Period</th><th>Crossing</th><th>Status</th><th>Disposition &amp; Linkage</th><th>Breached</th>{can.acknowledgeBreach && <th></th>}</tr>
                                 </thead>
                                 <tbody>
                                     {breaches.length === 0 && (
-                                        <tr><td colSpan={5} className="text-center py-8 text-gray-400">No breaches raised.</td></tr>
+                                        <tr><td colSpan={can.acknowledgeBreach ? 6 : 5} className="text-center py-8 text-gray-400">No breaches raised.</td></tr>
                                     )}
                                     {breaches.map((breach) => (
-                                        <tr key={breach.id}>
+                                        <Fragment key={breach.id}>
+                                        <tr>
                                             <td className="text-xs font-medium">{breach.period ?? '—'}</td>
                                             <td className="text-xs">{titleCase(breach.from)} → {titleCase(breach.to)}</td>
                                             <td><span className={`badge ${BREACH_STATUS[breach.status] ?? 'bg-gray-100 text-gray-600'}`}>{titleCase(breach.status)}</span></td>
+                                            <td className="text-xs space-y-1">
+                                                {breach.disposition && (
+                                                    <div>
+                                                        <span className="badge bg-indigo-50 text-indigo-700">{titleCase(breach.disposition)}</span>
+                                                    </div>
+                                                )}
+                                                {breach.linkedIssue && (
+                                                    <div>
+                                                        Issue: <Link href={breach.linkedIssue.url} className="font-mono text-[#1A365D] underline">{breach.linkedIssue.reference}</Link>
+                                                    </div>
+                                                )}
+                                                {breach.triggeredAssessment && (
+                                                    <div>
+                                                        RCSA: <Link href={breach.triggeredAssessment.url} className="text-[#1A365D] underline">Assessment #{breach.triggeredAssessment.id}</Link>
+                                                    </div>
+                                                )}
+                                                {!breach.disposition && !breach.linkedIssue && !breach.triggeredAssessment && (
+                                                    <span className="text-gray-400">—</span>
+                                                )}
+                                            </td>
                                             <td className="text-xs text-gray-500">{breach.breachedAt ?? '—'}</td>
-                                            <td className="text-xs">{breach.acknowledgedBy ?? '—'}</td>
+                                            {can.acknowledgeBreach && (
+                                                <td className="text-right">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setActiveBreachId(activeBreachId === breach.id ? null : breach.id)}
+                                                        className="text-xs text-[#1A365D] hover:underline font-medium"
+                                                    >
+                                                        {activeBreachId === breach.id ? 'Close' : 'Actions'}
+                                                    </button>
+                                                </td>
+                                            )}
                                         </tr>
+                                        {activeBreachId === breach.id && (
+                                            <tr>
+                                                <td colSpan={6} className="p-0">
+                                                    <BreachActionPanel
+                                                        breach={breach}
+                                                        openIssueOptions={openIssueOptions}
+                                                        openRcsaCycles={openRcsaCycles}
+                                                        breachDispositions={breachDispositions}
+                                                        onClose={() => setActiveBreachId(null)}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        )}
+                                        </Fragment>
                                     ))}
                                 </tbody>
                             </table>
@@ -392,6 +970,8 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                         <dl className="space-y-3">
                             <Row label="Code">{kri.code}</Row>
                             <Row label="Owner">{kri.owner ?? '—'}</Row>
+                            {kri.dataProvider && <Row label="Data provider">{kri.dataProvider}</Row>}
+                            <Row label="Approval">{titleCase(kri.approvalStatus)}</Row>
                             <Row label="Unit">{kri.unit ?? '—'}</Row>
                             <Row label="Direction">{kri.direction === 'lower_worse' ? 'Lower is worse' : 'Higher is worse'}</Row>
                             <Row label="Green boundary">{kri.greenThreshold ?? 'Not set'}</Row>
@@ -423,6 +1003,17 @@ export default function Show({ kri, history = {}, readings = {}, breaches = [], 
                             <p className="text-sm text-gray-400">Not linked to a risk</p>
                         )}
                     </Card>
+
+                    <LinkedProcessesControlsCard
+                        kri={kri}
+                        linkedRisks={linkedRisks}
+                        linkedProcesses={linkedProcesses}
+                        linkedControls={linkedControls}
+                        riskOptions={riskOptions}
+                        processOptions={processOptions}
+                        controlOptions={controlOptions}
+                        canUpdate={can.update}
+                    />
                 </div>
             </div>
         </AuthenticatedLayout>

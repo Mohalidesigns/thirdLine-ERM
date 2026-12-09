@@ -386,7 +386,7 @@ class NavPresenter
             ],
             [
                 'key' => 'pra', 'label' => 'Product & Project Risk', 'icon' => 'assignment_turned_in',
-                'prefixes' => ['/pra'],
+                'prefixes' => ['/risk/pra'],
                 'items' => [
                     ['label' => 'My Requests', 'route' => 'pra.requests.index', 'permission' => 'pra.request.view', 'feature' => 'pra'],
                     ['label' => 'New Request', 'route' => 'pra.requests.create', 'permission' => 'pra.request.create', 'feature' => 'pra'],

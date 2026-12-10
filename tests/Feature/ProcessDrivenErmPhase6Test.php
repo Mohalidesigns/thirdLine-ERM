@@ -179,6 +179,11 @@ class ProcessDrivenErmPhase6Test extends ProcessTestCase
             'entity_id' => $risk->id,
             'action_type' => 'recommendation_rejected',
         ]);
+
+        // Exercise the HTTP recommendations listing endpoint for route parity
+        $this->getJson(route('risk.register.recommendations.index', $risk))
+            ->assertOk()
+            ->assertJsonStructure(['suggestions', 'decisions', 'summary']);
     }
 
     public function test_shared_polymorphic_evidence_service_hashes_files_enforces_tenancy_and_logs_audit_trail(): void
@@ -219,6 +224,9 @@ class ProcessDrivenErmPhase6Test extends ProcessTestCase
             'entity_id' => $process->id,
             'action_type' => 'evidence_attached',
         ]);
+
+        // Exercise the HTTP evidence download endpoint for route parity
+        $this->get(route('risk.evidence.download', $item))->assertOk();
 
         // Cross-tenant download must be rejected (403)
         $otherOrg = Organization::create([

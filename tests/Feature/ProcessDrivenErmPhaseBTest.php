@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\BusinessProcess;
 use App\Models\BusinessProcessVersion;
 use App\Models\User;
 use App\Services\ProcessService;

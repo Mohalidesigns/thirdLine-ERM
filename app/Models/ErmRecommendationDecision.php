@@ -64,11 +64,13 @@ class ErmRecommendationDecision extends Model
         'decided_at' => 'datetime',
     ];
 
+    /** @return MorphTo<\Illuminate\Database\Eloquent\Model, $this> */
     public function subject(): MorphTo
     {
         return $this->morphTo();
     }
 
+    /** @return BelongsTo<User, $this> */
     public function decider(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by');

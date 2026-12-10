@@ -675,7 +675,7 @@ class KriGovernanceService
                 'disposition_at' => now(),
                 'reassessment_triggered_at' => now(),
                 'reassessment_triggered_by' => $actor->id,
-                'triggered_rcsa_assessment_id' => $assessment?->id ?? $breach->triggered_rcsa_assessment_id,
+                'triggered_rcsa_assessment_id' => $assessment->id ?? $breach->triggered_rcsa_assessment_id,
                 'status' => $breach->status === 'open' ? 'acknowledged' : $breach->status,
                 'acknowledged_by' => $breach->acknowledged_by ?? $actor->id,
                 'acknowledged_at' => $breach->acknowledged_at ?? now(),

@@ -333,7 +333,9 @@ class KriController extends Controller
             : [];
 
         $breaches = $this->kris->breachesFor($kri);
-        $breaches->loadMissing(['linkedIssue:id,issue_reference,issue_status', 'dispositionBy:id,name', 'triggeredRcsaAssessment:id,status']);
+        if ($breaches instanceof \Illuminate\Database\Eloquent\Collection) {
+            $breaches->loadMissing(['linkedIssue:id,issue_reference,issue_status', 'dispositionBy:id,name', 'triggeredRcsaAssessment:id,status']);
+        }
 
         return Inertia::render('Kri/Show', [
             'kri' => $this->detail($kri),

@@ -165,17 +165,20 @@ class KeyRiskIndicator extends Model
         return $this->hasMany(KriMeasurement::class, 'kri_id');
     }
 
-    public function readingRevisions()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<KriReadingRevision, $this> */
+    public function readingRevisions(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(KriReadingRevision::class, 'kri_id');
     }
 
-    public function thresholdChangeRequests()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<KriThresholdChangeRequest, $this> */
+    public function thresholdChangeRequests(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(KriThresholdChangeRequest::class, 'kri_id');
     }
 
-    public function risks()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Risk, $this, RiskKriMapping> */
+    public function risks(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->belongsToMany(Risk::class, 'risk_kri_mapping', 'kri_id', 'risk_id')
             ->using(RiskKriMapping::class)

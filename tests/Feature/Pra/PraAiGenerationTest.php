@@ -135,12 +135,6 @@ class PraAiGenerationTest extends TestCase
     {
         Queue::fake();
 
-        $this->actingAs($this->analyst)
-            ->post(route('pra.review.ai.generate', $this->praRequest))
-            ->assertRedirect();
-
-        Queue::assertPushedOn('pra-ai', GeneratePraDraftJob::class);
-
         $this->fakeOllamaJson([
             'findings' => [[
                 'title' => 'API Authentication Exposure',
@@ -161,6 +155,12 @@ class PraAiGenerationTest extends TestCase
             'overall_confidence_level' => 'high',
             'overall_confidence_reason' => 'Adequate context.',
         ]);
+
+        $this->actingAs($this->analyst)
+            ->post(route('pra.review.ai.generate', $this->praRequest))
+            ->assertRedirect();
+
+        Queue::assertPushedOn('pra-ai', GeneratePraDraftJob::class);
 
         $result = app(PraAiDrafter::class)->draft($this->praRequest, $this->analyst);
         $this->assertTrue($result['ok']);

@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Tprm\Reporting\DoraRegisterBuilder;
 use App\Services\Tprm\Reporting\ReportProvenance;
+use App\Support\Tprm\ReportFormats;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
-use App\Support\Tprm\ReportFormats;
 use ThirdLine\Reporting\DocumentRenderer;
 
 /**

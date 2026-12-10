@@ -44,7 +44,8 @@ class IssueRemediationAction extends Model
     /*  Relationships */
     /* ------------------------------------------------------------------ */
 
-    public function issue()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Issue, $this> */
+    public function issue(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Issue::class);
     }
@@ -55,32 +56,38 @@ class IssueRemediationAction extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    public function assignee()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function assignee(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->owner();
     }
 
-    public function completedBy()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function completedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'completed_by');
     }
 
-    public function verifiedBy()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function verifiedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
     }
 
-    public function proposedBy()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function proposedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'proposed_by');
     }
 
-    public function approvedBy()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function approvedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
 
-    public function tasks()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<IssueActionTask, $this> */
+    public function tasks(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(IssueActionTask::class, 'issue_remediation_action_id');
     }

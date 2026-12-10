@@ -852,7 +852,7 @@ class IssueController extends Controller
             'control' => $issue->control ? [
                 'id' => $issue->control->id,
                 'code' => $issue->control->control_code,
-                'title' => $issue->control->title,
+                'title' => $issue->control->name,
                 'url' => route('risk.controls.show', $issue->control),
             ] : null,
             'rcsaOrigin' => $issue->rcsaAssessmentLine ? [

@@ -91,86 +91,103 @@ class PraRequest extends Model
         return 'uuid';
     }
 
+    /** @return BelongsTo<User, $this> */
     public function requester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requester_id');
     }
 
+    /** @return BelongsTo<BusinessUnit, $this> */
     public function businessUnit(): BelongsTo
     {
         return $this->belongsTo(BusinessUnit::class, 'business_unit_id');
     }
 
+    /** @return BelongsTo<self, $this> */
     public function parentRequest(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_request_id');
     }
 
+    /** @return HasMany<self, $this> */
     public function resubmissions(): HasMany
     {
         return $this->hasMany(self::class, 'parent_request_id')->orderBy('created_at');
     }
 
+    /** @return HasMany<PraRequestOption, $this> */
     public function options(): HasMany
     {
         return $this->hasMany(PraRequestOption::class, 'pra_request_id')->orderBy('sort_order');
     }
 
+    /** @return HasMany<PraDocument, $this> */
     public function documents(): HasMany
     {
         return $this->hasMany(PraDocument::class, 'pra_request_id');
     }
 
+    /** @return HasMany<PraRequestAnalyst, $this> */
     public function analysts(): HasMany
     {
         return $this->hasMany(PraRequestAnalyst::class, 'pra_request_id');
     }
 
+    /** @return HasMany<PraStageEvent, $this> */
     public function stageEvents(): HasMany
     {
         return $this->hasMany(PraStageEvent::class, 'pra_request_id')->orderBy('entered_at');
     }
 
+    /** @return HasMany<PraConsideration, $this> */
     public function considerations(): HasMany
     {
         return $this->hasMany(PraConsideration::class, 'pra_request_id')->latest();
     }
 
+    /** @return HasMany<PraComment, $this> */
     public function comments(): HasMany
     {
         return $this->hasMany(PraComment::class, 'pra_request_id')->orderBy('created_at');
     }
 
+    /** @return BelongsTo<RiskCategory, $this> */
     public function riskCategory(): BelongsTo
     {
         return $this->belongsTo(RiskCategory::class, 'risk_category_id');
     }
 
+    /** @return BelongsTo<ScoringProfile, $this> */
     public function scoringProfile(): BelongsTo
     {
         return $this->belongsTo(ScoringProfile::class, 'scoring_profile_id');
     }
 
+    /** @return HasMany<PraAssessment, $this> */
     public function assessments(): HasMany
     {
         return $this->hasMany(PraAssessment::class, 'pra_request_id')->orderBy('version_number');
     }
 
+    /** @return HasMany<PraAiRun, $this> */
     public function aiRuns(): HasMany
     {
         return $this->hasMany(PraAiRun::class, 'pra_request_id')->latest();
     }
 
+    /** @return HasMany<PraFeedback, $this> */
     public function feedback(): HasMany
     {
         return $this->hasMany(PraFeedback::class, 'pra_request_id')->latest();
     }
 
+    /** @return HasMany<PraCondition, $this> */
     public function conditions(): HasMany
     {
         return $this->hasMany(PraCondition::class, 'pra_request_id')->latest();
     }
 
+    /** @return HasMany<PraSignature, $this> */
     public function signatures(): HasMany
     {
         return $this->hasMany(PraSignature::class, 'pra_request_id')->orderBy('signed_at');

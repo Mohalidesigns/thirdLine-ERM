@@ -80,7 +80,7 @@ class EvidenceService
         User $actor,
         string $disk = 'local'
     ): ErmEvidenceItem {
-        $orgId = (int) $subject->organization_id;
+        $orgId = (int) $subject->getAttribute('organization_id');
         $morphType = $subject->getMorphClass();
 
         $originalName = $file->getClientOriginalName();
@@ -134,7 +134,7 @@ class EvidenceService
     {
         return ErmEvidenceItem::query()
             ->withoutGlobalScopes()
-            ->where('organization_id', (int) $subject->organization_id)
+            ->where('organization_id', (int) $subject->getAttribute('organization_id'))
             ->where('evidenceable_type', $subject->getMorphClass())
             ->where('evidenceable_id', $subject->getKey())
             ->with('uploader:id,name')

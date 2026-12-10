@@ -41,16 +41,19 @@ class ErmEvidenceItem extends Model
         'verified_at' => 'datetime',
     ];
 
+    /** @return MorphTo<\Illuminate\Database\Eloquent\Model, $this> */
     public function evidenceable(): MorphTo
     {
         return $this->morphTo();
     }
 
+    /** @return BelongsTo<User, $this> */
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function verifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');

@@ -137,12 +137,6 @@ parameters:
 
 
 		-
-			message: '#^Relation ''owner'' is not found in App\\Models\\Issue model\.$#'
-			identifier: larastan.relationExistence
-			count: 1
-			path: app/Grids/Definitions/IssuesGrid.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\MeasureBreach\:\:\$measure\.$#'
 			identifier: property.notFound
 			count: 3
@@ -329,18 +323,6 @@ parameters:
 			identifier: method.notFound
 			count: 1
 			path: app/Jobs/RebuildHierarchyPaths.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\KeyRiskIndicator\:\:\$risks\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Listeners/EscalateRiskOnKriBreach.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\LossEvent\:\:\$risk_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Listeners/FlagRiskForReview.php
 
 		-
 			message: '#^Method App\\Models\\ApiToken\:\:findToken\(\) should return static\(App\\Models\\ApiToken\)\|null but returns App\\Models\\ApiToken\|null\.$#'
@@ -551,12 +533,6 @@ parameters:
 			message: '#^Access to an undefined property App\\Models\\Risk\:\:\$c\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Services/BoardPackAssembler.php
-
-		-
-			message: '#^Relation ''owner'' is not found in App\\Models\\Issue model\.$#'
-			identifier: larastan.relationExistence
-			count: 1
 			path: app/Services/BoardPackAssembler.php
 
 		-

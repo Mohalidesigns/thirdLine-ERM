@@ -353,7 +353,7 @@ export default function Show({
                 )}
 
                 <div className="text-xs text-gray-500 pt-3 border-t border-gray-100 flex flex-wrap justify-between gap-2">
-                    <span>Version v{process.current_version ?? 1} · Last updated: {formatDateTime(process.updated_at)}</span>
+                    <span>Version {process.current_version ? `v${process.current_version}` : '—'} · Last updated: {formatDateTime(process.updated_at)}</span>
                     <span>
                         ERM Criticality is qualitative; BCMS critical-service designation is managed
                         in Business Continuity.

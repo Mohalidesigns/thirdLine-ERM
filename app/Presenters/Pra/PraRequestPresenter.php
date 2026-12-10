@@ -104,7 +104,7 @@ class PraRequestPresenter
                 'id' => $obj->id,
                 'code' => $obj->code,
                 'name' => $obj->name,
-                'type' => $obj->objectType?->name ?? 'Object',
+                'type' => $obj->objectType->name ?? 'Object',
             ])->all();
 
         $linkedObjectIds = $praRequest ? $this->graph->linkedObjectIds($praRequest)->all() : [];

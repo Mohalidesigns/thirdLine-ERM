@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
 use App\Models\Control;
 use App\Models\Issue;
@@ -11,7 +10,6 @@ use App\Models\ProcessActivity;
 use App\Models\Risk;
 use App\Services\ProcessService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Tests\Support\CreatesDomainFixtures;

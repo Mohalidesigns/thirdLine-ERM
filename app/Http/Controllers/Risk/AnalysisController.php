@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Risk;
 use App\Http\Controllers\Controller;
 use App\Models\BusinessProcess;
 use App\Models\BusinessUnit;
-use Illuminate\Support\Facades\DB;
 use App\Models\Control;
 use App\Models\Risk;
 use App\Models\RiskCategory;
@@ -14,6 +13,7 @@ use App\Models\RiskControlMapping;
 use App\Services\Analysis\RiskMovementService;
 use App\Services\RiskScoringService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use ThirdLine\Platform\Tenancy\TenantContext;
 

@@ -860,7 +860,7 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
     Route::post('kri/{kri}/approval', [KriController::class, 'decideApproval'])
         ->middleware('permission:kri.edit')->whereNumber('kri')->name('risk.kri.approval.decide');
     Route::post('kri/{kri}/revisions/{revision}/validate', [KriController::class, 'validateReading'])
-        ->whereNumber(['kri', 'revision'])->name('risk.kri.revisions.validate');
+        ->middleware('permission:kri.edit')->whereNumber(['kri', 'revision'])->name('risk.kri.revisions.validate');
     Route::get('kri', [KriController::class, 'index'])
         ->middleware('permission:kri.view')->name('risk.kri.index');
     Route::get('kri/create', [KriController::class, 'create'])
@@ -1000,7 +1000,7 @@ Route::prefix('risk')->middleware(['auth'])->group(function () {
     Route::post('issues/{issue}/reject-closure', [IssueController::class, 'rejectClosure'])
         ->middleware('permission:issue.close')->name('risk.issues.reject-closure');
     Route::post('issues/{issue}/reopen', [IssueController::class, 'reopen'])
-        ->name('risk.issues.reopen');
+        ->middleware('permission:issue.close')->name('risk.issues.reopen');
     Route::post('issues/{issue}/escalate', [IssueController::class, 'escalate'])
         ->middleware('permission:issue.escalate')->name('risk.issues.escalate');
     Route::get('issues/{issue}/attachments/{attachment}/download', [IssueController::class, 'downloadAttachment'])

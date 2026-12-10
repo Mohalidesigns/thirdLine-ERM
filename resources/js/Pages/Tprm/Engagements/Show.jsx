@@ -188,7 +188,7 @@ export default function Show({
 
                             {issuingAssessment && issueAssessmentUrl && (
                                 <IssueAssessmentForm
-                                    engagementId={engagement.id}
+                                    engagement={engagement}
                                     templates={assessmentTemplates}
                                     postUrl={issueAssessmentUrl}
                                     onClose={() => setIssuingAssessment(false)}
@@ -366,10 +366,10 @@ export default function Show({
     );
 }
 
-function IssueAssessmentForm({ engagementId, templates, postUrl, onClose }) {
+function IssueAssessmentForm({ engagement, templates, postUrl, onClose }) {
     const defaultDue = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
     const { data, setData, post, processing, errors } = useForm({
-        engagement_id: engagementId,
+        engagement_id: engagement.id,
         template_id: templates[0]?.id ?? '',
         assessment_type: 'initial',
         due_at: defaultDue,

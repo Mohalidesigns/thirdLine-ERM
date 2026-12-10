@@ -45,7 +45,7 @@ class RcsaHistoryService
             'id' => $process->id,
             'code' => $process->code,
             'name' => $process->name,
-            'objective' => $process->objective,
+            'objective' => $process->objectives,
             'criticality' => $process->criticality,
             'current_version' => (int) ($process->current_version ?? 1),
             'business_unit' => $process->getRelationValue('businessUnit')?->name,

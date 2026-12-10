@@ -26,11 +26,13 @@ class PraRequestAnalyst extends Model
         'assigned_at' => 'datetime',
     ];
 
+    /** @return BelongsTo<PraRequest, $this> */
     public function request(): BelongsTo
     {
         return $this->belongsTo(PraRequest::class, 'pra_request_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function analyst(): BelongsTo
     {
         return $this->belongsTo(User::class, 'analyst_id');

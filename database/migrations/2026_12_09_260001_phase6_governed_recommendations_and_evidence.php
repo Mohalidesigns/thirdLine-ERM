@@ -22,7 +22,7 @@ return new class extends Migration
                 $table->string('decision', 20); // accepted | rejected
                 $table->text('decision_notes')->nullable();
                 $table->foreignId('decided_by')->nullable()->constrained('users')->nullOnDelete();
-                $table->timestamp('decided_at');
+                $table->dateTime('decided_at');
                 $table->string('linked_entity_type', 50)->nullable();
                 $table->unsignedBigInteger('linked_entity_id')->nullable();
                 $table->timestamps();

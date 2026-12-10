@@ -217,52 +217,62 @@ class Issue extends Model
         return $this->belongsTo(User::class, 'responsible_owner_id');
     }
 
-    public function riskRegister()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Risk, $this> */
+    public function riskRegister(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Risk::class, 'risk_register_id');
     }
 
-    public function lossEvent()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<LossEvent, $this> */
+    public function lossEvent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(LossEvent::class);
     }
 
-    public function process()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<BusinessProcess, $this> */
+    public function process(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(BusinessProcess::class, 'process_id');
     }
 
-    public function processActivity()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<ProcessActivity, $this> */
+    public function processActivity(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(ProcessActivity::class, 'process_activity_id');
     }
 
-    public function control()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Control, $this> */
+    public function control(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Control::class, 'control_id');
     }
 
-    public function rcsaAssessment()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\App\Models\Rcsa\RcsaAssessment, $this> */
+    public function rcsaAssessment(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(\App\Models\Rcsa\RcsaAssessment::class, 'rcsa_assessment_id');
     }
 
-    public function rcsaAssessmentLine()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\App\Models\Rcsa\RcsaAssessmentLine, $this> */
+    public function rcsaAssessmentLine(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(\App\Models\Rcsa\RcsaAssessmentLine::class, 'rcsa_assessment_line_id');
     }
 
-    public function rcsaActionPlans()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<\App\Models\Rcsa\RcsaActionPlan, $this> */
+    public function rcsaActionPlans(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(\App\Models\Rcsa\RcsaActionPlan::class, 'issue_id');
     }
 
-    public function creator()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function creator(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function reopenedBy()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function reopenedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'reopened_by');
     }
@@ -320,7 +330,8 @@ class Issue extends Model
         return $this->responsibleOwner();
     }
 
-    public function owner()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function owner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->responsibleOwner();
     }

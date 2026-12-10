@@ -118,33 +118,42 @@ class GraphObject extends Model
     /*  Relationships */
     /* ------------------------------------------------------------------ */
 
-    public function objectType()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<ObjectType, $this> */
+    public function objectType(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(ObjectType::class, 'object_type_id');
     }
 
-    public function parent()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<self, $this> */
+    public function parent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id');
     }
 
-    public function children()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<self, $this> */
+    public function children(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(self::class, 'parent_id');
     }
 
-    /** The org-graph node this object hangs off. Self, for an org node. */
-    public function node()
+    /**
+     * The org-graph node this object hangs off. Self, for an org node.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo<self, $this>
+     */
+    public function node(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(self::class, 'node_id');
     }
 
-    public function owner()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function owner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    public function delegateOwner()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function delegateOwner(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'delegate_owner_id');
     }

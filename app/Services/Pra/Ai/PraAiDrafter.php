@@ -98,7 +98,7 @@ class PraAiDrafter
         $profile = $this->scoringProfile($request);
         $template = $this->template($request);
 
-        $prompt = $this->renderPrompt($bundle, $profile, $template?->sections ?? []);
+        $prompt = $this->renderPrompt($bundle, $profile, $template->sections ?? []);
 
         $outcome = $this->gateway->call(new LlmCall(
             organizationId: (int) $request->organization_id,
@@ -142,7 +142,7 @@ class PraAiDrafter
             ];
         }
 
-        $assessment = $this->applyDraft($request, $aiRun, $outcome->data, $bundle['source_ids'], $profile, $template?->sections ?? [], $actor);
+        $assessment = $this->applyDraft($request, $aiRun, $outcome->data, $bundle['source_ids'], $profile, $template->sections ?? [], $actor);
 
         return [
             'ok' => true,
@@ -309,7 +309,7 @@ class PraAiDrafter
         $scaffold = $this->renderPrompt(
             ['items' => [], 'source_ids' => $candidateIds, 'learning' => []],
             $this->scoringProfile($request),
-            $this->template($request)?->sections ?? [],
+            $this->template($request)->sections ?? [],
         );
         $overhead = strlen($system) + strlen($scaffold);
 
@@ -549,7 +549,7 @@ class PraAiDrafter
             ->get();
 
         foreach ($objects as $obj) {
-            $out['LIB:'.($obj->objectType?->code ?? 'object').':'.$obj->id] = [
+            $out['LIB:'.($obj->objectType->code ?? 'object').':'.$obj->id] = [
                 'code' => $obj->code,
                 'name' => $obj->name,
                 'description' => $obj->description !== null ? mb_substr((string) $obj->description, 0, 200) : null,

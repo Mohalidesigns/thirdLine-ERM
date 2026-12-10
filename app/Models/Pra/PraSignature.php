@@ -55,16 +55,19 @@ class PraSignature extends Model
         });
     }
 
+    /** @return BelongsTo<PraRequest, $this> */
     public function request(): BelongsTo
     {
         return $this->belongsTo(PraRequest::class, 'pra_request_id');
     }
 
+    /** @return BelongsTo<PraAssessment, $this> */
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(PraAssessment::class, 'pra_assessment_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function signer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'signer_id');

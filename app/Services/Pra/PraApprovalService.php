@@ -230,7 +230,7 @@ class PraApprovalService
                 'name' => $task->node_name,
                 'status' => $task->status->value,
                 'outcome' => $task->outcome,
-                'decided_by' => $sig?->signer_name_snapshot ?? $task->assignee?->name,
+                'decided_by' => $sig->signer_name_snapshot ?? $task->assignee?->name,
                 'decided_at' => $task->completed_at?->toIso8601String(),
                 'attestation' => $sig === null ? null : [
                     'signer' => $sig->signer_name_snapshot,

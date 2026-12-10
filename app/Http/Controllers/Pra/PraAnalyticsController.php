@@ -45,7 +45,7 @@ class PraAnalyticsController extends PraController
         $dashboard = $this->analytics->dashboard($request->user(), $filters);
 
         $rendered = $this->renderer->render(
-            'reports.pra-pipeline-board',
+            'reports.pdf.pra-pipeline-board',
             ['dashboard' => $dashboard, 'title' => 'PRA Management Pipeline Report'],
             DocumentRenderer::FORMAT_PDF
         );

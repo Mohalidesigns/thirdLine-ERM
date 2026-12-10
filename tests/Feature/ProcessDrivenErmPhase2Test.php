@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Control;
 use App\Models\Rcsa\RcsaAssessment;
 use App\Models\Rcsa\RcsaAssessmentLine;
-use App\Models\Rcsa\RcsaRegisterRisk;
 use App\Models\Risk;
 use App\Models\RiskAuditTrail;
 use App\Models\User;

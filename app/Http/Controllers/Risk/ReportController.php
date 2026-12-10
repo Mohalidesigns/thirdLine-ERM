@@ -458,7 +458,7 @@ class ReportController extends Controller
         }
 
         return [
-            'view' => 'reports.pra-custom',
+            'view' => 'reports.pdf.pra-custom',
             'title' => $validated['report_name'],
             'periodLabel' => 'As at '.$asAt->format('d M Y'),
             'headers' => ['Section', 'Measure', 'Value'],

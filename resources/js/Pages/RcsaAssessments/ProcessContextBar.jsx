@@ -98,7 +98,7 @@ export default function ProcessContextBar({
                                     {processProfile.name}
                                 </Link>
                                 <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-600">
-                                    v{processProfile.current_version ?? 1}
+                                    {processProfile.current_version ? `v${processProfile.current_version}` : '—'}
                                 </span>
                                 {processProfile.criticality && (
                                     <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium capitalize text-amber-800">
@@ -385,6 +385,7 @@ export default function ProcessContextBar({
                                         Central Risk Register
                                     </label>
                                     <select
+                                        aria-label="Central Risk Register"
                                         className="form-select text-sm"
                                         value={form.risk_id}
                                         onChange={(e) =>
@@ -423,6 +424,7 @@ export default function ProcessContextBar({
                                         Risk Title *
                                     </label>
                                     <input
+                                        aria-label="Risk Title"
                                         type="text"
                                         className="form-input text-sm"
                                         value={form.title}
@@ -441,6 +443,7 @@ export default function ProcessContextBar({
                                         Risk Category
                                     </label>
                                     <select
+                                        aria-label="Risk Category"
                                         className="form-select text-sm"
                                         value={form.category_id}
                                         onChange={(e) =>
@@ -462,6 +465,7 @@ export default function ProcessContextBar({
                                         Risk Statement / Description
                                     </label>
                                     <textarea
+                                        aria-label="Risk Statement / Description"
                                         rows={2}
                                         className="form-textarea text-sm"
                                         value={form.description}
@@ -478,6 +482,7 @@ export default function ProcessContextBar({
                                         Default Inherent Likelihood (1–5)
                                     </label>
                                     <input
+                                        aria-label="Default Inherent Likelihood"
                                         type="number"
                                         min={1}
                                         max={5}
@@ -497,6 +502,7 @@ export default function ProcessContextBar({
                                         Default Inherent Impact (1–5)
                                     </label>
                                     <input
+                                        aria-label="Default Inherent Impact"
                                         type="number"
                                         min={1}
                                         max={5}

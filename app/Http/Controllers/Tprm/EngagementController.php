@@ -104,17 +104,17 @@ class EngagementController extends Controller
                 ->with('template:id,name,version')
                 ->orderByDesc('id')
                 ->get()
-                ->map(fn (Assessment $a) => [
+                ->map(static fn (Assessment $a): array => [
                     'id' => $a->getKey(),
                     'uuid' => $a->uuid,
-                    'reference' => $a->reference,
-                    'template_name' => $a->template?->name ?? 'Questionnaire',
+                    'reference' => 'ASM-'.$a->getKey(),
+                    'template_name' => $a->template->name ?? 'Questionnaire',
                     'assessment_type' => $a->assessment_type,
-                    'status' => $a->status?->value ?? (string) $a->status,
-                    'status_label' => method_exists($a->status, 'label') ? $a->status->label() : ucfirst((string) $a->status),
+                    'status' => $a->status->value,
+                    'status_label' => $a->status->label(),
                     'due_at' => $a->due_at?->toDateString(),
                     'url' => route('tprm.assessments.show', $a),
-                ])->values(),
+                ])->values()->all(),
             'assessmentTemplates' => fn () => QuestionnaireTemplate::query()
                 ->availableTo($engagement->organization_id)
                 ->where('status', QuestionnaireTemplate::STATUS_PUBLISHED)

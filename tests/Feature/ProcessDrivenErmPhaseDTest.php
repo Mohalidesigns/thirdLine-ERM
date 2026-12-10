@@ -31,6 +31,7 @@ class ProcessDrivenErmPhaseDTest extends ProcessTestCase
 
         $this->actor->givePermissionTo(['risk.view', 'risk.edit', 'control.view', 'control.create', 'control.edit']);
     }
+
     #[Test]
     public function risk_can_be_mapped_to_and_unlinked_from_multiple_processes(): void
     {

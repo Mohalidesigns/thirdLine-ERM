@@ -207,7 +207,7 @@ class PraRequesterPortalTest extends TestCase
         $this->assertStringStartsWith('PK', $docxRes->getContent());
 
         // Also verify DocumentRenderer directly supports FORMAT_DOCX
-        $rendered = app(DocumentRenderer::class)->render('reports.pra-assessment', [
+        $rendered = app(DocumentRenderer::class)->render('reports.pdf.pra-assessment', [
             'praRequest' => $this->praRequest,
             'assessment' => $this->praRequest->assessments()->first(),
         ], DocumentRenderer::FORMAT_DOCX);

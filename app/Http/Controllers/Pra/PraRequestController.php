@@ -150,7 +150,7 @@ class PraRequestController extends PraController
 
         $fmt = $this->documentRenderer->normalise(strtolower($format), [DocumentRenderer::FORMAT_PDF, DocumentRenderer::FORMAT_DOCX]);
         $data = $this->presenter->reportViewData($praRequest, $fmt === DocumentRenderer::FORMAT_DOCX);
-        $rendered = $this->documentRenderer->render('reports.pra-assessment', $data, $fmt);
+        $rendered = $this->documentRenderer->render('reports.pdf.pra-assessment', $data, $fmt);
 
         return response($rendered['content'], 200, [
             'Content-Type' => $rendered['mime'],

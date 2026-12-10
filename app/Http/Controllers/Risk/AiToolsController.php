@@ -376,8 +376,9 @@ PROMPT;
      *
      * POST /risk/ai/tools/executive-narrative
      */
-    public function executiveNarrative(Request $request, RiskIntelligenceService $intelligence): JsonResponse
+    public function executiveNarrative(Request $request, ?RiskIntelligenceService $intelligence = null): JsonResponse
     {
+        $intelligence ??= app(RiskIntelligenceService::class);
         self::raiseRequestTimeLimit();
 
         $orgId = TenantContext::organizationId();

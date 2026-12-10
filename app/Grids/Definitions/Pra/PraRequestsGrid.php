@@ -62,13 +62,13 @@ class PraRequestsGrid extends GridDefinition
             Column::make('overall_rating', 'Rating')->sortable()
                 ->using(fn (PraRequest $r) => $r->overall_rating ?? '—'),
             Column::make('requester.name', 'Requester')
-                ->using(fn (PraRequest $r) => $r->requester?->name ?? '—'),
+                ->using(fn (PraRequest $r) => $r->requester->name ?? '—'),
             Column::make('businessUnit.name', 'Department')
-                ->using(fn (PraRequest $r) => $r->businessUnit?->name ?? '—'),
+                ->using(fn (PraRequest $r) => $r->businessUnit->name ?? '—'),
             Column::make('analyst', 'Analyst')
                 ->using(fn (PraRequest $r) => $r->analysts->map(fn ($a) => $a->analyst?->name)->filter()->implode(', ') ?: '—'),
             Column::make('approver', 'Approver')
-                ->using(fn (PraRequest $r) => $this->lastDecision($r)?->signer_name_snapshot ?? '—'),
+                ->using(fn (PraRequest $r) => $this->lastDecision($r)->signer_name_snapshot ?? '—'),
             Column::make('attested_at', 'Attested')->date()
                 ->using(fn (PraRequest $r) => $this->lastDecision($r)?->signed_at),
             Column::make('published_at', 'Published')->sortable()->date(),
@@ -85,7 +85,9 @@ class PraRequestsGrid extends GridDefinition
                 '30' => 'Last 30 days',
                 '90' => 'Last 90 days',
                 '365' => 'Last 12 months',
-            ])->apply(fn (Builder $q, string $v) => $q->where('created_at', '>=', now()->subDays((int) $v))),
+            ])->apply(function (Builder $q, string $v): void {
+                $q->where('created_at', '>=', now()->subDays((int) $v));
+            }),
             Filter::make('status', 'All statuses')->options(fn () => PraRequest::query()
                 ->where('organization_id', $org())->where('status', '!=', 'draft')
                 ->distinct()->orderBy('status')->pluck('status', 'status')->all()),
@@ -100,7 +102,9 @@ class PraRequestsGrid extends GridDefinition
             Filter::make('category', 'All categories')->column('risk_category_id')
                 ->options(fn () => RiskCategory::where('organization_id', $org())->orderBy('name')->pluck('name', 'id')->all()),
             Filter::make('analyst', 'All analysts')->options(fn () => User::where('organization_id', $org())->orderBy('name')->pluck('name', 'id')->all())
-                ->apply(fn (Builder $q, string $v) => $q->whereHas('analysts', fn ($a) => $a->where('analyst_id', (int) $v))),
+                ->apply(function (Builder $q, string $v): void {
+                    $q->whereHas('analysts', fn ($a) => $a->where('analyst_id', (int) $v));
+                }),
         ];
     }
 

@@ -157,7 +157,7 @@ class RiskIntelligenceService
         $highAttention = count(array_filter($patterns, fn ($p) => $p['severity'] === 'high'));
 
         return [
-            'patterns' => array_values($patterns),
+            'patterns' => $patterns,
             'summary' => [
                 'total_patterns' => count($patterns),
                 'high_attention' => $highAttention,
@@ -278,7 +278,7 @@ class RiskIntelligenceService
                 if (! $risk) {
                     continue;
                 }
-                $redCount = (int) $row->red_count;
+                $redCount = (int) $row->getAttribute('red_count');
                 $anomalies[] = [
                     'anomaly_key' => 'kri_red_spike_'.$risk->id,
                     'signal_type' => 'kri_breach_spike',
@@ -337,7 +337,7 @@ class RiskIntelligenceService
         $elevated = count(array_filter($anomalies, fn ($a) => $a['severity'] === 'elevated'));
 
         return [
-            'anomalies' => array_values($anomalies),
+            'anomalies' => $anomalies,
             'summary' => [
                 'total_anomalies' => count($anomalies),
                 'critical' => $critical,

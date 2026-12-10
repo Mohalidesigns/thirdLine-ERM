@@ -51,7 +51,7 @@ class RcsaProcessInitiationService
         $orgId = (int) $process->organization_id;
 
         $businessUnitId = $process->business_unit_id
-            ?? $process->processGroup?->business_unit_id
+            ?? $process->processGroup->business_unit_id
             ?? BusinessUnit::withoutGlobalScopes()
                 ->where('organization_id', $orgId)
                 ->value('id');
@@ -170,8 +170,8 @@ class RcsaProcessInitiationService
                     'process_id' => $risk->process_id ?? $process->id,
                     'sub_process_id' => $risk->sub_process_id,
                     'risk_no' => $risk->risk_no,
-                    'business_unit_name' => (string) ($risk->getRelationValue('businessUnit')?->name ?? $unit->name),
-                    'process_name' => $risk->getRelationValue('process')?->name ?? $process->name,
+                    'business_unit_name' => (string) ($risk->getRelationValue('businessUnit')->name ?? $unit->name),
+                    'process_name' => $risk->getRelationValue('process')->name ?? $process->name,
                     'sub_process_name' => $risk->getRelationValue('subProcess')?->name,
                     'system_names' => $systemNames,
                     'potential_risk' => $risk->potential_risk,
@@ -259,7 +259,7 @@ class RcsaProcessInitiationService
                     'category_id' => $categoryId,
                     'business_unit_id' => $unit->id,
                     'process_id' => $process?->id,
-                    'risk_owner_id' => $process?->risk_owner_id ?? $process?->owner_id ?? $actor->id,
+                    'risk_owner_id' => $process->risk_owner_id ?? $process->owner_id ?? $actor->id,
                     'inherent_likelihood' => $likelihood,
                     'inherent_impact' => $impact,
                     'inherent_score' => $score,
@@ -308,7 +308,7 @@ class RcsaProcessInitiationService
                     $statement = trim($centralRisk->title.' — '.$statement);
                 }
 
-                $categoryName = (string) ($payload['risk_category'] ?? $centralRisk->getRelationValue('category')?->name ?? '');
+                $categoryName = (string) ($payload['risk_category'] ?? $centralRisk->getRelationValue('category')->name ?? '');
                 $rcsaCategory = in_array($categoryName, Template::RISK_CATEGORIES, true)
                     ? $categoryName
                     : Template::RISK_CATEGORIES[0];
@@ -327,7 +327,7 @@ class RcsaProcessInitiationService
                     'status' => RcsaRegisterRisk::PUBLISHED,
                     'published_at' => now(),
                     'published_by' => $actor->id,
-                    'owner_id' => $centralRisk->risk_owner_id ?? $process?->risk_owner_id ?? $process?->owner_id,
+                    'owner_id' => $centralRisk->risk_owner_id ?? $process->risk_owner_id ?? $process?->owner_id,
                     'created_by' => $actor->id,
                     'updated_by' => $actor->id,
                 ]);
@@ -499,7 +499,7 @@ class RcsaProcessInitiationService
                 $statement = trim($centralRisk->title.' — '.$statement);
             }
 
-            $categoryName = (string) ($centralRisk->getRelationValue('category')?->name ?? '');
+            $categoryName = (string) ($centralRisk->getRelationValue('category')->name ?? '');
             $rcsaCategory = in_array($categoryName, Template::RISK_CATEGORIES, true)
                 ? $categoryName
                 : Template::RISK_CATEGORIES[0];

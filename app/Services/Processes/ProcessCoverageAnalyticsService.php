@@ -201,7 +201,7 @@ class ProcessCoverageAnalyticsService
             $totalEventsCount += $eventsCount;
             $totalNetLossMinor += $netLossMinor;
 
-            $buName = $process->businessUnit?->name ?? 'Enterprise / Cross-Departmental';
+            $buName = $process->businessUnit->name ?? 'Enterprise / Cross-Departmental';
             $buKey = (string) ($process->business_unit_id ?? 'enterprise');
             if (! isset($buRollup[$buKey])) {
                 $buRollup[$buKey] = [
@@ -244,10 +244,10 @@ class ProcessCoverageAnalyticsService
                 'id' => $pid,
                 'code' => $process->code,
                 'name' => $process->name,
-                'group_name' => $process->processGroup?->name ?? 'Ungrouped',
+                'group_name' => $process->processGroup->name ?? 'Ungrouped',
                 'business_unit_name' => $buName,
                 'owner_id' => $process->owner_id,
-                'owner_name' => $process->owner?->name ?? '—',
+                'owner_name' => $process->owner->name ?? '—',
                 'has_owner' => $process->owner_id !== null,
                 'criticality' => $process->criticality,
                 'status' => $process->status,
@@ -274,7 +274,7 @@ class ProcessCoverageAnalyticsService
                 'events_count' => $eventsCount,
                 'total_net_loss_minor' => $netLossMinor,
                 'latest_rcsa_status' => $latestRcsa?->status,
-                'latest_rcsa_at' => $latestRcsa?->submitted_at ?? $latestRcsa?->updated_at,
+                'latest_rcsa_at' => $latestRcsa->submitted_at ?? $latestRcsa?->updated_at,
                 'next_assessment_due' => $nextAssessmentDue,
                 'next_assessment_overdue' => $nextAssessmentOverdue,
                 'coverage_score' => $score,
@@ -285,9 +285,7 @@ class ProcessCoverageAnalyticsService
 
         $totalProcesses = $processes->count();
         $byBusinessUnit = array_values(array_map(static function (array $row): array {
-            $avg = $row['processes_count'] > 0
-                ? round($row['score_sum'] / $row['processes_count'], 1)
-                : null;
+            $avg = round($row['score_sum'] / $row['processes_count'], 1);
 
             return [
                 'business_unit_id' => $row['business_unit_id'],

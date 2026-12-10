@@ -158,6 +158,7 @@ class TenantFixture
             // json_valid() CHECK constraint. Ask the schema instead of guessing.
             str_ends_with($name, '_json') || $this->isJsonColumn($table, $name) => '[]',
             in_array($type, ['tinyint', 'bool', 'boolean'], true) && str_contains($fullType, '(1)') => 0,
+            str_ends_with($name, '_id') && in_array($type, ['int', 'integer', 'bigint', 'smallint', 'mediumint'], true) => $n,
             in_array($type, ['int', 'integer', 'bigint', 'smallint', 'mediumint', 'tinyint'], true) => 1,
             in_array($type, ['decimal', 'numeric', 'float', 'double', 'real'], true) => 1,
             in_array($type, ['date'], true) => now()->toDateString(),

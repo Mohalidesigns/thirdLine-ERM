@@ -172,7 +172,7 @@ class RcsaRegisterSyncService
                 'category_id' => $resolvedCategoryId,
                 'business_unit_id' => $line->business_unit_id,
                 'process_id' => $line->process_id,
-                'risk_owner_id' => $line->registerRisk?->owner_id ?? $actor->id,
+                'risk_owner_id' => $line->registerRisk->owner_id ?? $actor->id,
                 'risk_source' => 'rcsa',
                 'inherent_likelihood' => $line->inherent_likelihood ?? 3,
                 'inherent_impact' => $line->inherent_impact ?? 3,
@@ -193,7 +193,7 @@ class RcsaRegisterSyncService
             $line->forceFill(['risk_id' => $risk->id])->save();
 
             if ($line->register_risk_id !== null) {
-                $line->registerRisk()?->update(['risk_id' => $risk->id]);
+                $line->registerRisk()->update(['risk_id' => $risk->id]);
             }
 
             return $risk;

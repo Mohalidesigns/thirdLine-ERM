@@ -437,7 +437,7 @@ class PraQaGateDefectsTest extends PraQaTestCase
         $this->sign($req, $final, $this->manager);
         $finding = PraFinding::where('pra_assessment_id', $final->id)->firstOrFail();
         $presenter = app(\App\Presenters\Pra\PraRequestPresenter::class);
-        $before = view('reports.pra-assessment', $presenter->reportViewData($req->fresh()))->render();
+        $before = view('reports.pdf.pra-assessment', $presenter->reportViewData($req->fresh()))->render();
 
         $attempts = [
             'assessment update' => fn () => $final->fresh()->update(['overall_rating' => 'Critical']),
@@ -465,7 +465,7 @@ class PraQaGateDefectsTest extends PraQaTestCase
         $this->assertSame('QA Finding Title', $finding->fresh()->title);
         $this->assertSame(1, PraFinding::where('pra_assessment_id', $final->id)->count());
 
-        $after = view('reports.pra-assessment', $presenter->reportViewData($req->fresh()))->render();
+        $after = view('reports.pdf.pra-assessment', $presenter->reportViewData($req->fresh()))->render();
         $this->assertSame($before, $after, 'The re-rendered report differs from what was attested: its source was mutable.');
     }
 
@@ -496,7 +496,7 @@ class PraQaGateDefectsTest extends PraQaTestCase
         $this->qaApprove($req, $instance, $this->headOfErm, [], 'approve_with_conditions');
         $this->assertContains($req->fresh()->status, ['approved', 'approved_with_conditions']);
 
-        $html = view('reports.pra-assessment', app(\App\Presenters\Pra\PraRequestPresenter::class)->reportViewData($req->fresh()))->render();
+        $html = view('reports.pdf.pra-assessment', app(\App\Presenters\Pra\PraRequestPresenter::class)->reportViewData($req->fresh()))->render();
         $text = html_entity_decode(strip_tags($html));
 
         foreach (PraSignature::orderBy('id')->get() as $sig) {

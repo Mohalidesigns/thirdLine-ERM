@@ -685,14 +685,14 @@ class ProcessPresenter
                     ->values()
                     ->all()
                 : [],
-            'issues' => $visibleIssues->map(static fn (Issue $i) => [
+            'issues' => $visibleIssues->map(static fn (Issue $i): array => [
                 'id' => $i->id,
                 'issue_reference' => $i->issue_reference,
                 'title' => $i->title,
                 'priority' => $i->priority,
-                'status' => $i->status,
+                'status' => $i->issue_status,
                 'owner_name' => $i->owner?->name,
-                'due_date' => optional($i->target_resolution_date ?? $i->due_date)->toDateString(),
+                'due_date' => optional($i->target_resolution_date ?? $i->remediation_due_date)->toDateString(),
                 'url' => route('risk.issues.show', $i),
             ])->values()->all(),
             'riskEvents' => ($eventsFeed = $this->eventUnification->eventsForProcess($process))['events'],
@@ -715,12 +715,12 @@ class ProcessPresenter
                 'events' => $eventsFeed['summary']['total'],
             ],
             'owners' => $owners,
-            'versions' => $process->versions->map(static fn (BusinessProcessVersion $v) => [
+            'versions' => $process->versions->map(static fn (BusinessProcessVersion $v): array => [
                 'id' => $v->id,
                 'version_number' => $v->version_number,
                 'change_summary' => $v->change_summary,
                 'changed_fields' => $v->changed_fields ?? [],
-                'author_name' => $v->author?->name ?? 'System',
+                'author_name' => $v->author->name ?? 'System',
                 'effective_from' => optional($v->effective_from)->toIso8601String(),
                 'snapshot' => $v->snapshot ?? [],
             ])->values()->all(),

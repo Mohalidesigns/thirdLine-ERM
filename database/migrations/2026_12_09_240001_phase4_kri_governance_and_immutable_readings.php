@@ -61,7 +61,7 @@ return new class extends Migration
                 $table->text('change_reason');
                 $table->string('status', 20)->default('pending'); // pending | approved | rejected
                 $table->foreignId('requested_by')->constrained('users');
-                $table->timestamp('requested_at');
+                $table->dateTime('requested_at');
                 $table->foreignId('decided_by')->nullable()->constrained('users')->nullOnDelete();
                 $table->timestamp('decided_at')->nullable();
                 $table->text('decision_notes')->nullable();

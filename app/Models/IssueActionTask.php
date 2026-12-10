@@ -31,17 +31,20 @@ class IssueActionTask extends Model
         'completed_at' => 'datetime',
     ];
 
-    public function remediationAction()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<IssueRemediationAction, $this> */
+    public function remediationAction(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(IssueRemediationAction::class, 'issue_remediation_action_id');
     }
 
-    public function responsibleUser()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function responsibleUser(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'responsible_user_id');
     }
 
-    public function completedBy()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function completedBy(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class, 'completed_by');
     }

@@ -44,7 +44,7 @@ class IssueIntegrationService
             $description = $overrides['description']
                 ?? trim(implode("\n\n", array_filter([
                     $line->potential_risk ? "Potential Risk: {$line->potential_risk}" : null,
-                    $line->existing_controls ? "Existing Controls: {$line->existing_controls}" : null,
+                    $line->getAttribute('existing_controls') ? 'Existing Controls: '.$line->getAttribute('existing_controls') : null,
                     $line->residual_level ? "Residual Rating: {$line->residual_level}" : null,
                     $line->appetite_status ? "Appetite Status: {$line->appetite_status}" : null,
                 ])));
@@ -61,7 +61,7 @@ class IssueIntegrationService
                 'priority' => $priority,
                 'issue_status' => 'OPEN',
                 'business_unit_id' => $overrides['business_unit_id'] ?? $line->business_unit_id ?? $assessment?->business_unit_id,
-                'responsible_owner_id' => $overrides['responsible_owner_id'] ?? $line->actionPlans->first()?->owner_id ?? $actor->id,
+                'responsible_owner_id' => $overrides['responsible_owner_id'] ?? $line->actionPlans->first()->owner_id ?? $actor->id,
                 'remediation_due_date' => $overrides['remediation_due_date'] ?? $line->actionPlans->first()?->target_date?->toDateString(),
                 'risk_register_id' => $line->risk_id,
                 'rcsa_assessment_id' => $line->assessment_id,

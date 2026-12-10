@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Control;
 use App\Models\ProcessGroup;
-use App\Models\Rcsa\RcsaAssessment;
 use App\Models\Rcsa\RcsaCycle;
 use App\Models\Rcsa\RcsaMethodology;
 use App\Models\Risk;

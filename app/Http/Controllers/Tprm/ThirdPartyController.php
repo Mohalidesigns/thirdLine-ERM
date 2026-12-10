@@ -218,7 +218,7 @@ class ThirdPartyController extends Controller
             invitation: $invitation,
             acceptUrl: $acceptUrl,
             signInUrl: $signInUrl,
-            clientName: $client?->name ?? config('app.name'),
+            clientName: $client->name ?? config('app.name'),
             vendorName: $thirdParty->legal_name,
         ));
 

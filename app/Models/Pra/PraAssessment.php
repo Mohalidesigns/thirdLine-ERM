@@ -63,26 +63,31 @@ class PraAssessment extends Model
         });
     }
 
+    /** @return BelongsTo<PraRequest, $this> */
     public function request(): BelongsTo
     {
         return $this->belongsTo(PraRequest::class, 'pra_request_id');
     }
 
+    /** @return BelongsTo<self, $this> */
     public function parentVersion(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_version_id');
     }
 
+    /** @return BelongsTo<PraAiRun, $this> */
     public function aiRun(): BelongsTo
     {
         return $this->belongsTo(PraAiRun::class, 'pra_ai_run_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return HasMany<PraFinding, $this> */
     public function findings(): HasMany
     {
         return $this->hasMany(PraFinding::class, 'pra_assessment_id')->orderBy('sort_order');

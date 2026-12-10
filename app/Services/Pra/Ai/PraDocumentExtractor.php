@@ -71,6 +71,6 @@ class PraDocumentExtractor
 
         preg_match_all('/[A-Za-z0-9][A-Za-z0-9\s\.,;:\-\(\)\/]{4,}/', $binary, $matches);
 
-        return implode("\n", $matches[0] ?? []);
+        return implode("\n", $matches[0]);
     }
 }

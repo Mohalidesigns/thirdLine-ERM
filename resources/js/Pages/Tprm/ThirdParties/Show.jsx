@@ -392,6 +392,7 @@ function PortalAccessTab({ portalAccess, canInvite }) {
                         <div className="min-w-[260px] flex-1">
                             <label className="form-label">Vendor contact email</label>
                             <input
+                                aria-label="Vendor contact email"
                                 type="email"
                                 required
                                 value={data.email}
@@ -404,6 +405,7 @@ function PortalAccessTab({ portalAccess, canInvite }) {
                         <div className="w-40">
                             <label className="form-label">Portal role</label>
                             <select
+                                aria-label="Portal role"
                                 value={data.role}
                                 onChange={(e) => setData('role', e.target.value)}
                                 className="form-select mt-1 w-full capitalize"

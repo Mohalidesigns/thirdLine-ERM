@@ -30,7 +30,7 @@ return new class extends Migration
                 $table->json('changed_fields')->nullable();
                 $table->json('snapshot');
                 $table->foreignId('changed_by')->nullable()->constrained('users')->nullOnDelete();
-                $table->timestamp('effective_from');
+                $table->dateTime('effective_from');
                 $table->timestamp('created_at')->useCurrent();
 
                 $table->unique(['business_process_id', 'version_number'], 'bpv_bp_ver_unique');

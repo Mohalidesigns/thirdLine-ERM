@@ -81,7 +81,7 @@ class PraReviewPresenter
                 'id' => $obj->id,
                 'code' => $obj->code,
                 'name' => $obj->name,
-                'type' => $obj->objectType?->name ?? 'Object',
+                'type' => $obj->objectType->name ?? 'Object',
             ])->all();
 
         return [
@@ -121,7 +121,7 @@ class PraReviewPresenter
                 continue;
             }
             foreach ($req->analysts as $assignment) {
-                $name = $assignment->analyst?->name ?? 'Analyst';
+                $name = $assignment->analyst->name ?? 'Analyst';
                 $byAnalyst[$name] = ($byAnalyst[$name] ?? 0) + 1;
             }
         }

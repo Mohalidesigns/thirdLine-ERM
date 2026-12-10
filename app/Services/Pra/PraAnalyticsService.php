@@ -47,6 +47,7 @@ class PraAnalyticsService
         $requests = $query->with(['businessUnit:id,name'])->get();
 
         $completedStatuses = ['approved', 'approved_with_conditions', 'published', 'post_launch_review', 'closed'];
+        /** @var \Illuminate\Database\Eloquent\Collection<int, PraRequest> $requests */
         $completed = $requests->whereIn('status', $completedStatuses);
 
         $turnaroundHours = $completed
@@ -85,7 +86,7 @@ class PraAnalyticsService
                 'uuid' => $r->uuid,
                 'reference_code' => $r->reference_code,
                 'title' => $r->title,
-                'department' => $r->businessUnit?->name ?? $r->department_name ?? '—',
+                'department' => $r->businessUnit->name ?? $r->department_name ?? '—',
                 'status' => $r->status,
                 'overall_rating' => $r->overall_rating ?? 'Unrated',
                 'sla_breached' => $r->sla_breached_at !== null,
@@ -173,7 +174,7 @@ class PraAnalyticsService
             ->groupBy('stage', 'reason_code')
             ->orderByDesc('total')
             ->get()
-            ->map(fn ($row): array => ['stage' => (string) $row->stage, 'reason_code' => (string) $row->reason_code, 'count' => (int) $row->total])
+            ->map(fn ($row): array => ['stage' => (string) $row->stage, 'reason_code' => (string) $row->reason_code, 'count' => (int) $row->getAttribute('total')])
             ->all();
     }
 
@@ -195,7 +196,7 @@ class PraAnalyticsService
             ->get()
             ->groupBy('analyst_id')
             ->map(fn ($rows): array => [
-                'analyst' => (string) ($rows->first()->analyst?->name ?? '—'),
+                'analyst' => (string) ($rows->first()->analyst->name ?? '—'),
                 'assigned' => $rows->count(),
                 'completed' => $rows->filter(fn ($r) => $r->request?->published_at !== null)->count(),
             ])->values()->sortByDesc('assigned')->values()->all();
@@ -278,8 +279,8 @@ class PraAnalyticsService
             ->get()
             ->map(fn ($row): array => [
                 'stage' => (string) $row->stage,
-                'avg_elapsed_seconds' => (int) round((float) $row->avg_elapsed),
-                'transitions' => (int) $row->transitions,
+                'avg_elapsed_seconds' => (int) round((float) $row->getAttribute('avg_elapsed')),
+                'transitions' => (int) $row->getAttribute('transitions'),
             ])->all();
     }
 
@@ -393,7 +394,7 @@ class PraAnalyticsService
 
             $riskObj = GraphObject::firstOrCreate(
                 ['organization_id' => $locked->organization_id, 'object_type_id' => $riskType->id, 'code' => $risk->risk_code],
-                ['name' => $risk->title, 'owner_id' => $risk->owner_id, 'status' => 'draft', 'source_model_type' => 'risk', 'source_model_id' => $risk->id]
+                ['name' => $risk->title, 'owner_id' => $risk->risk_owner_id, 'status' => 'draft', 'source_model_type' => 'risk', 'source_model_id' => $risk->id]
             );
 
             ObjectRelationship::firstOrCreate([
